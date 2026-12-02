@@ -51,10 +51,9 @@ jobs:
         with:
           target: ${{ matrix.target }}
           build-warnings: allow
+      # zig compiles SQLite; .cargo/config.toml has rustc do the linking.
       - uses: mlugg/setup-zig@v2
-      - run: cargo install cargo-zigbuild --locked
-      # `cargo zigbuild` is the build alone; the other cargo verbs go through the binary itself.
-      - run: cargo-zigbuild test --target ${{ matrix.target }}
+      - run: cargo test --target ${{ matrix.target }}
 
   # The server listens on every interface, parses SOAP from any device on the network and tags
   # from any file in the music folder: what the dependencies are known to get wrong matters.

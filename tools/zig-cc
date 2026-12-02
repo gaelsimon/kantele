@@ -1,0 +1,13 @@
+#!/bin/sh
+# `zig cc` as the cc crate's compiler. zig names a target without rustc's vendor, and its
+# sanitizer runtime is not in a binary it does not link.
+n=$#
+while [ "$n" -gt 0 ]; do
+  case "$1" in
+    --target=*) set -- "$@" -target "$(printf %s "${1#--target=}" | sed 's/-unknown//')" ;;
+    *) set -- "$@" "$1" ;;
+  esac
+  shift
+  n=$((n - 1))
+done
+exec zig cc -fno-sanitize=undefined "$@"
