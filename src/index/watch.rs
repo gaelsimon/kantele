@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use notify_debouncer_full::notify::event::{CreateKind, EventKind, ModifyKind, RemoveKind};
+use notify_debouncer_full::notify::event::{
+    AccessKind, AccessMode, CreateKind, EventKind, ModifyKind, RemoveKind,
+};
 use notify_debouncer_full::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use tokio::sync::mpsc;
@@ -141,6 +143,11 @@ fn collect(
 }
 
 fn matters(path: &Path, kind: &EventKind, roots: &Roots, exclude: &scan::Exclusions) -> bool {
+    // inotify reports every open, and a pass opens every folder it walks.
+    if matches!(kind, EventKind::Access(access) if !matches!(access, AccessKind::Close(AccessMode::Write)))
+    {
+        return false;
+    }
     // A folder said to be modified is a folder whose contents or attributes moved, and the content
     // arrives as its own event on every backend. Windows says it for the parent of every change,
     // and a pass over the parent is a pass over every album beside the one that changed.
@@ -332,6 +339,45 @@ mod tests {
         assert!(!counts("/music/a/@eaDir/1.flac/THUMB.jpg", &file));
         assert!(!counts("/music/#recycle/deleted.flac", &file));
         assert!(!counts("/music/a/notes.txt", &file));
+    }
+
+    #[test]
+    fn a_file_or_a_folder_that_is_only_opened_is_not_a_change() {
+        let opened = EventKind::Access(AccessKind::Open(AccessMode::Any));
+        assert!(
+            !counts("/music/a/1.flac", &opened),
+            "a track being played is a track being opened"
+        );
+        assert!(
+            !counts("/music/a", &opened),
+            "a pass opens every folder it walks, and would wake the next one"
+        );
+        assert!(!counts(
+            "/music/a/1.flac",
+            &EventKind::Access(AccessKind::Close(AccessMode::Read))
+        ));
+        assert!(
+            counts(
+                "/music/a/1.flac",
+                &EventKind::Access(AccessKind::Close(AccessMode::Write))
+            ),
+            "a writer that has finished is the file as it will be served"
+        );
+    }
+
+    #[test]
+    fn a_walk_of_the_tree_wakes_nobody() {
+        let held = pending();
+        let opened = EventKind::Access(AccessKind::Open(AccessMode::Any));
+        assert!(!collected(
+            &held,
+            batch(vec![
+                (opened, "/music"),
+                (opened, "/music/a"),
+                (opened, "/music/a/1.flac"),
+            ])
+        ));
+        assert!(held.lock().expect("not poisoned").paths.is_empty());
     }
 
     #[test]
