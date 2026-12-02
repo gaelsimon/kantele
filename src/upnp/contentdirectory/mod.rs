@@ -43,7 +43,6 @@ impl Fault {
 }
 
 pub const ARTISTS: &str = "artists";
-const TAG_VIEW_TITLE: &str = "By tags";
 
 struct Menus {
     root: ObjectId,

@@ -76,7 +76,8 @@ recent = 300
 # view, the playlists and the untagged tracks do not depend on it. `date` offers years. `quality` sums a
 # file up in one word, from Lossy up through CD, HD, DXD and DSD64; `bits`, `channels`,
 # `frequency` and `type` offer the four figures behind that word. `work` offers the works a
-# tagger named.
+# tagger named. `collection` offers the folders at the top of the library, so one of them can be
+# narrowed by tag.
 axes = ["artist", "genre", "composer", "date", "all-artists", "quality"]
 
 # Words looked past when ordering a name or a title that has no sort tag, so The Beatles files

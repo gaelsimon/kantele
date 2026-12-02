@@ -907,6 +907,116 @@ fn serving_tagged() -> Server {
     )
 }
 
+/// A server over files that exist only as their tags.
+fn serving_files(files: &[kantele::index::Scanned], settings: kantele::browse::Settings) -> Server {
+    Server::new(
+        Library::build("Music".to_owned(), files),
+        settings,
+        DeviceIdentity {
+            friendly_name: "Kantele Test".to_owned(),
+            udn: "3d5d1cbe-8f2a-4d1e-9a9c-7c2f0a1b2c3d".to_owned(),
+            icon: Default::default(),
+        },
+        Profiles::default(),
+    )
+}
+
+#[tokio::test]
+async fn the_collections_menu_narrows_one_top_folder_by_tag() {
+    let files = vec![
+        fixtures::tagged("HQ/Frank/01.wav", "Frank", "Amy Winehouse", "Soul", 1),
+        fixtures::tagged(
+            "HQ/Marcus/01.wav",
+            "Marcus Garvey",
+            "Burning Spear",
+            "Reggae",
+            1,
+        ),
+        fixtures::tagged("Flac/Dub/01.wav", "Dub Landing", "Scientist", "Reggae", 1),
+    ];
+    let settings = kantele::browse::Settings {
+        album_threshold: 0,
+        axes: vec![
+            kantele::browse::Facet::Genre,
+            kantele::browse::Facet::Collection,
+        ],
+        ..kantele::browse::Settings::default()
+    };
+    let server = serving_files(&files, settings);
+    let entry = |listed: &[(String, String)], title: &str| {
+        listed
+            .iter()
+            .find(|(_, found)| found == title)
+            .unwrap_or_else(|| panic!("{title} is not in {listed:?}"))
+            .0
+            .clone()
+    };
+
+    let root = children_of(&server, "0").await;
+    let collections = children_of(&server, &entry(&root, "Collections")).await;
+    let titles: Vec<&str> = collections
+        .iter()
+        .map(|(_, title)| title.as_str())
+        .collect();
+    assert_eq!(titles, ["Flac", "HQ"]);
+
+    let within = children_of(&server, &entry(&collections, "HQ")).await;
+    let genres = children_of(&server, &entry(&within, "Genres")).await;
+    let reggae = children_of(&server, &entry(&genres, "Reggae")).await;
+    let titles: Vec<&str> = reggae.iter().map(|(_, title)| title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["Marcus Garvey"],
+        "the Reggae of HQ and not of Flac"
+    );
+}
+
+/// Every item under a container, the way an amplifier told to queue a folder walks it.
+async fn queued_from(server: &Server, object: &str) -> Vec<String> {
+    let mut queue = Vec::new();
+    let mut open = vec![object.to_owned()];
+    while let Some(container) = open.pop() {
+        for (id, _) in children_of(server, &container).await {
+            match id.starts_with("tr-") {
+                true => queue.push(id),
+                false => open.push(id),
+            }
+        }
+    }
+    queue
+}
+
+#[tokio::test]
+async fn an_amplifier_told_to_play_an_albums_folder_queues_each_track_once() {
+    // One album whose tracks differ in artist, and an album of two discs beside it.
+    let files = vec![
+        fixtures::tagged("Frank/01.wav", "Frank", "Amy Winehouse", "Soul", 1),
+        fixtures::tagged("Frank/02.wav", "Frank", "Isham Jones", "Soul", 2),
+        fixtures::tagged("Live/CD1/01.wav", "Live", "Fela Kuti", "Afrobeat", 1),
+        fixtures::tagged("Live/CD2/01.wav", "Live", "Tony Allen", "Afrobeat", 1),
+    ];
+    let server = serving_files(&files, kantele::browse::Settings::default());
+    let root = children_of(&server, "0").await;
+    let (folders, _) = root
+        .iter()
+        .find(|(_, title)| title == "Folders")
+        .expect("the folder view is offered")
+        .clone();
+    let top = children_of(&server, &folders).await;
+
+    for (folder, tracks) in [("Frank", 2), ("Live", 2)] {
+        let (id, _) = top
+            .iter()
+            .find(|(_, title)| title == folder)
+            .unwrap_or_else(|| panic!("{folder} is not in {top:?}"))
+            .clone();
+        let mut queue = queued_from(&server, &id).await;
+        assert_eq!(queue.len(), tracks, "{folder}: {queue:?}");
+        queue.dedup();
+        assert_eq!(queue.len(), tracks, "{folder} queued a track twice");
+    }
+}
+
 #[tokio::test]
 async fn the_folder_view_can_be_walked_from_the_root_to_a_track() {
     let server = serving_tagged();
@@ -922,25 +1032,14 @@ async fn the_folder_view_can_be_walked_from_the_root_to_a_track() {
     let names: Vec<&str> = top.iter().map(|(_, title)| title.as_str()).collect();
     assert_eq!(names, vec!["Latin", "Reggae"], "sorted, and nothing else");
 
-    // Reggae holds two artists, so the tag rule has something to say inside it.
+    // Reggae holds two artists, and lists the two folders it holds and nothing made up beside them.
     let (reggae, _) = top[1].clone();
     let inside = children_of(&server, &reggae).await;
-    assert!(
-        inside.iter().any(|(_, title)| title == "Scientist"),
-        "the folders below: {inside:?}"
-    );
-    assert!(
-        inside.iter().any(|(_, title)| title == "By tags"),
-        "a folder is one more thing to filter on: {inside:?}"
-    );
+    let below: Vec<&str> = inside.iter().map(|(_, title)| title.as_str()).collect();
+    assert_eq!(below, vec!["Scientist", "Spear"]);
 
-    // Latin holds one artist and one genre.
     let (latin, _) = top[0].clone();
     let quiet = children_of(&server, &latin).await;
-    assert!(
-        !quiet.iter().any(|(_, title)| title == "By tags"),
-        "{quiet:?}"
-    );
 
     // And the container describes itself the same way its parent's listing did.
     let metadata = body_of(ask(&server, browse(&latin, "BrowseMetadata", 0, 0)).await).await;

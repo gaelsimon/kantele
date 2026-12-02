@@ -8,8 +8,7 @@ use super::paging::{Listing, Window};
 use super::parts;
 use super::{
     ALBUMS, ALBUMS_TITLE, ARTISTS, COMPILATIONS, COMPILATIONS_TITLE, FOLDERS, FOLDERS_TITLE, MUSIC,
-    MUSIC_TITLE, Menus, PLAYLISTS, PLAYLISTS_TITLE, RECENT, RECENT_TITLE, TAG_VIEW_TITLE, UNTAGGED,
-    UNTAGGED_TITLE,
+    MUSIC_TITLE, Menus, PLAYLISTS, PLAYLISTS_TITLE, RECENT, RECENT_TITLE, UNTAGGED, UNTAGGED_TITLE,
 };
 
 enum Named {
@@ -150,30 +149,16 @@ fn folder_object(path: &str) -> Option<ObjectId> {
     ObjectId::new(browse::folder_id(path)).ok()
 }
 
-/// Whether the tag rule has anything to say inside this folder, which is one more child.
-fn tag_view_inside(library: &Library, view: &View, path: &str) -> bool {
-    !path.is_empty()
-        && matches!(
-            browse::menu(library, view, &browse::Position::inside(path)),
-            Some(browse::Menu::Facets(..))
-        )
-}
-
-/// What a folder holds on the wire, the tag view included: a `childCount` that disagrees with the
-/// children rendered is what makes a client page past the end or stop short.
-fn folder_entries(library: &Library, view: &View, path: &str) -> usize {
+/// What a folder holds on the wire: a `childCount` that disagrees with the children rendered is
+/// what makes a client page past the end or stop short.
+fn folder_entries(view: &View, path: &str) -> usize {
     let (below, inside) = browse::folder_size(view, path);
-    below + inside + usize::from(tag_view_inside(library, view, path))
+    below + inside
 }
 
 /// One folder container, described the same way from its own metadata and from its parent's
 /// listing. A container that answers two different parents is one a breadcrumb cannot walk.
-fn folder_spec<'a>(
-    library: &Library,
-    view: &View,
-    menus: &Menus,
-    path: &str,
-) -> Option<didl::ContainerSpec<'a>> {
+fn folder_spec<'a>(view: &View, menus: &Menus, path: &str) -> Option<didl::ContainerSpec<'a>> {
     let parent = match path.rsplit_once('/') {
         Some((above, _)) => folder_object(above)?,
         None => menus.folders.clone(),
@@ -182,7 +167,7 @@ fn folder_spec<'a>(
         folder_object(path)?,
         parent,
         browse::folder_name(path).to_owned(),
-        folder_entries(library, view, path),
+        folder_entries(view, path),
     ))
 }
 
@@ -231,26 +216,12 @@ fn folder_children<'a>(
         .iter()
         .filter_map(|child| {
             Some(didl::Child::Container(folder_spec(
-                library,
                 view,
                 menus,
                 &child.path,
             )?))
         })
         .collect();
-
-    // The root menu already offers these axes.
-    let scoped = browse::Position::inside(path);
-    if !path.is_empty()
-        && let Some(browse::Menu::Facets(axes, whole)) = browse::menu(library, view, &scoped)
-    {
-        children.push(didl::Child::Container(didl::ContainerSpec::menu(
-            ObjectId::new(scoped.id()).expect("a position identifier is inside the alphabet"),
-            here.clone(),
-            TAG_VIEW_TITLE,
-            axes.len() + whole.map_or(0, |whole| whole.entries()),
-        )));
-    }
 
     children.extend(
         tracks
@@ -454,9 +425,9 @@ pub(super) fn metadata<'a>(
             menus.folders.clone(),
             menus.root.clone(),
             FOLDERS_TITLE,
-            folder_entries(library, view, ""),
+            folder_entries(view, ""),
         )),
-        Named::Folder(path) => menu(folder_spec(library, view, menus, &path)?),
+        Named::Folder(path) => menu(folder_spec(view, menus, &path)?),
         Named::Position(position) => {
             let here = position_object(&position)?;
             let offered = browse::menu(library, view, &position)?;

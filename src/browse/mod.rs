@@ -17,8 +17,6 @@ mod folders;
 pub mod root;
 mod view;
 
-use folders::scoped;
-
 /// An axis the library can be narrowed along.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize, serde::Serialize,
@@ -36,6 +34,7 @@ pub enum Facet {
     Channels,
     Frequency,
     Type,
+    Collection,
 }
 
 /// Every axis that exists, in the order a menu offers them when it offers them all.
@@ -52,6 +51,8 @@ pub const FACETS: &[Facet] = &[
     Facet::Channels,
     Facet::Frequency,
     Facet::Type,
+    // Where the file is.
+    Facet::Collection,
 ];
 
 /// The axes a menu offers unless the file says otherwise.
@@ -79,6 +80,7 @@ impl Facet {
             Self::Channels => 'n',
             Self::Frequency => 'h',
             Self::Type => 't',
+            Self::Collection => 's',
         }
     }
 
@@ -100,6 +102,8 @@ impl Facet {
             Self::Channels => "Channels",
             Self::Frequency => "Sample rates",
             Self::Type => "Formats",
+            // HEOS opens a first-screen entry with "folder" in its title on its own.
+            Self::Collection => "Collections",
         }
     }
 
@@ -113,7 +117,8 @@ impl Facet {
             | Self::Bits
             | Self::Channels
             | Self::Frequency
-            | Self::Type => crate::upnp::didl::MENU,
+            | Self::Type
+            | Self::Collection => crate::upnp::didl::MENU,
         }
     }
 
@@ -133,6 +138,7 @@ impl Facet {
             Self::Channels => Values::Written(track.channels.map(channels)),
             Self::Frequency => Values::Written(track.sample_rate.map(frequency)),
             Self::Type => Values::One(Some(format_name(track.mime))),
+            Self::Collection => Values::One(collection(track)),
         }
     }
 
@@ -144,7 +150,12 @@ impl Facet {
             | Self::Composer
             | Self::Work
             | Self::Date => true,
-            Self::Quality | Self::Bits | Self::Channels | Self::Frequency | Self::Type => false,
+            Self::Quality
+            | Self::Bits
+            | Self::Channels
+            | Self::Frequency
+            | Self::Type
+            | Self::Collection => false,
         }
     }
 
@@ -163,7 +174,6 @@ impl Facet {
     }
 }
 
-/// The year inside a date tag, which is the first run of four digits wherever a tagger put it.
 /// The albums no Artist entry stands for: a compilation, none of whose tracks names an artist.
 pub fn compilations(library: &Library) -> Vec<usize> {
     library
@@ -196,6 +206,12 @@ fn names_somebody(credits: &[Credit]) -> bool {
             .all(|credit| credit.name != crate::index::credits::VARIOUS_ARTISTS)
 }
 
+/// The folder at the top of the library a track sits under, which a track at the top has none of.
+fn collection(track: &Track) -> Option<&str> {
+    track.relative.split_once('/').map(|(top, _)| top)
+}
+
+/// The year inside a date tag, which is the first run of four digits wherever a tagger put it.
 fn year(date: &str) -> Option<&str> {
     let bytes = date.as_bytes();
     (0..bytes.len().checked_sub(3)?)
@@ -332,8 +348,6 @@ impl<'a> Values<'a> {
 /// Where a browse has got to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Position {
-    /// The folder this position is confined to, as the digest of its relative path.
-    pub scope: Option<String>,
     pub chosen: Vec<(Facet, String)>,
     pub listing: Option<Facet>,
     /// Where inside a listing's letter index this position is, or nothing for the listing itself.
@@ -382,9 +396,6 @@ pub enum Grouped {
 /// The prefix of every faceted position.
 pub const PREFIX: &str = "f";
 
-/// The letter that introduces a folder scope.
-const SCOPE: char = 'p';
-
 /// The letter that introduces a letter group, which is not a facet and needs its own marker.
 const GROUP: char = 'l';
 
@@ -395,11 +406,6 @@ impl Position {
     /// The object identifier for this position.
     pub fn id(&self) -> String {
         let mut id = String::from(PREFIX);
-        if let Some(scope) = &self.scope {
-            id.push('-');
-            id.push(SCOPE);
-            id.push_str(scope);
-        }
         for (facet, value) in &self.chosen {
             id.push('-');
             id.push(facet.code());
@@ -458,9 +464,6 @@ impl Position {
             return None;
         }
         let hex = value.len() == DIGEST && value.chars().all(|c| c.is_ascii_hexdigit());
-        if code == SCOPE {
-            return self.take_scope(value, hex);
-        }
         self.take_facet(Facet::from_code(code)?, value, hex)
     }
 
@@ -482,14 +485,6 @@ impl Position {
             [letter] if group_key(letter) => Some(Grouped::Letter(letter)),
             _ => return None,
         };
-        Some(())
-    }
-
-    fn take_scope(&mut self, value: String, hex: bool) -> Option<()> {
-        if !hex || self.scope.is_some() || !self.chosen.is_empty() {
-            return None;
-        }
-        self.scope = Some(value);
         Some(())
     }
 
@@ -518,7 +513,6 @@ impl Position {
         // One order whatever order the choices were made in, so two routes are one object.
         chosen.sort();
         Self {
-            scope: self.scope.clone(),
             chosen,
             listing: None,
             grouped: None,
@@ -529,7 +523,6 @@ impl Position {
     /// The same choices, showing the whole selection.
     pub fn showing(&self, shown: Shown) -> Self {
         Self {
-            scope: self.scope.clone(),
             chosen: self.chosen.clone(),
             listing: None,
             grouped: None,
@@ -556,19 +549,10 @@ impl Position {
     /// The same choices, showing one axis's values.
     pub fn listing(&self, facet: Facet) -> Self {
         Self {
-            scope: self.scope.clone(),
             chosen: self.chosen.clone(),
             listing: Some(facet),
             grouped: None,
             shown: None,
-        }
-    }
-
-    /// A tag view confined to one folder.
-    pub fn inside(folder: &str) -> Self {
-        Self {
-            scope: Some(folders::path_digest(folder)),
-            ..Self::default()
         }
     }
 }
@@ -729,20 +713,13 @@ impl Settings {
 /// The tracks a set of choices selects, as indices into [`Library::tracks`].
 pub fn selection(library: &Library, view: &View, position: &Position) -> Option<Vec<usize>> {
     let wanted = resolve(view, &position.chosen)?;
-    let within: Option<Vec<usize>> = match &position.scope {
-        Some(digest) => Some(scoped(view, digest)?),
-        None => None,
-    };
     let axes = view.axes();
     let chosen = |at: &usize| {
         wanted
             .iter()
             .all(|(facet, want)| axes.carries(*facet, *at, *want))
     };
-    Some(match within {
-        Some(tracks) => tracks.into_iter().filter(|at| chosen(at)).collect(),
-        None => (0..library.tracks().len()).filter(chosen).collect(),
-    })
+    Some((0..library.tracks().len()).filter(chosen).collect())
 }
 
 /// Turns each chosen digest back into the value it names.
@@ -1275,7 +1252,6 @@ mod tests {
     #[test]
     fn an_identifier_survives_a_round_trip() {
         let position = Position {
-            scope: None,
             chosen: vec![
                 (Facet::Genre, digest("Latin")),
                 (Facet::Artist, digest("Sierra Maestra")),
@@ -1423,23 +1399,6 @@ mod tests {
     }
 
     #[test]
-    fn a_listing_inside_a_folder_counts_that_folder_rather_than_the_library() {
-        let library = library();
-        let listing = Position::inside("a").listing(Facet::Genre);
-        match menu(&library, &eager_view(&library), &listing).expect("a position naming an object")
-        {
-            Menu::Values(_, values, _) => {
-                let named: Vec<(&str, usize)> = values
-                    .iter()
-                    .map(|entry| (entry.display, entry.tracks))
-                    .collect();
-                assert_eq!(named, vec![("Latin", 2)]);
-            }
-            other => panic!("expected values, got {other:?}"),
-        }
-    }
-
-    #[test]
     fn a_listing_is_in_the_order_the_axis_holds_its_values() {
         let library = library();
         let listing = Position::default().listing(Facet::Artist);
@@ -1501,7 +1460,6 @@ mod tests {
             "the menus an owner chose are what a device meets first, whatever the library holds"
         );
         let narrowed = Position {
-            scope: None,
             chosen: vec![(Facet::Genre, digest("Latin"))],
             listing: None,
             grouped: None,
@@ -1537,41 +1495,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_view_inside_a_folder_sees_only_that_folder() {
-        let library = Library::build(
-            "Music".to_owned(),
-            &[
-                file("jazz/1.flac", tagged("J", "One", "Miles", "Jazz", 1)),
-                file("jazz/2.flac", tagged("J", "Two", "Coltrane", "Jazz", 2)),
-                file("reggae/3.flac", tagged("R", "Three", "Tubby", "Reggae", 1)),
-            ],
-        );
-        let inside = Position::inside("jazz");
-        assert_eq!(
-            selection(&library, &eager_view(&library), &inside)
-                .expect("every choice names a value")
-                .len(),
-            2
-        );
-        match menu(&library, &eager_view(&library), &inside).expect("a position naming an object") {
-            Menu::Facets(offered, _) => {
-                let axes: Vec<Facet> = offered.iter().map(|(f, _, _)| *f).collect();
-                assert!(!axes.contains(&Facet::Genre), "{axes:?}");
-                assert!(axes.contains(&Facet::Artist));
-            }
-            other => panic!("expected axes, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_scoped_position_survives_a_round_trip_and_keeps_its_folder() {
-        let position = Position::inside("jazz/deep").narrowed(Facet::Genre, "Jazz");
-        let read = Position::parse(&position.id()).expect("it parses");
-        assert_eq!(read, position);
-        assert!(read.scope.is_some());
-    }
-
-    #[test]
     fn the_folder_tree_selects_exactly_the_tracks_a_path_test_would() {
         let library = Library::build(
             "Music".to_owned(),
@@ -1592,8 +1515,8 @@ mod tests {
                 .map(|(at, _)| at)
                 .collect();
             assert_eq!(
-                selection(&library, &eager_view(&library), &Position::inside(folder)),
-                Some(expected),
+                eager_view(&library).folders().tracks_below(folder),
+                expected,
                 "the tracks inside {folder:?}"
             );
         }
@@ -1609,36 +1532,13 @@ mod tests {
             ],
         );
         assert_ne!(folder_id("Rock/Pop"), folder_id("Rock Pop"));
+        let view = eager_view(&library);
         assert_eq!(
-            selection(
-                &library,
-                &eager_view(&library),
-                &Position::inside("Rock/Pop")
-            ),
-            Some(vec![0]),
+            view.folders().tracks_below("Rock/Pop"),
+            vec![0],
             "the folder the identifier names, and not the one it folds to"
         );
-        assert_eq!(
-            selection(
-                &library,
-                &eager_view(&library),
-                &Position::inside("Rock Pop")
-            ),
-            Some(vec![1])
-        );
-    }
-
-    #[test]
-    fn a_folder_scope_naming_nothing_names_no_object() {
-        let library = library();
-        assert!(
-            selection(
-                &library,
-                &eager_view(&library),
-                &Position::inside("nowhere")
-            )
-            .is_none()
-        );
+        assert_eq!(view.folders().tracks_below("Rock Pop"), vec![1]);
     }
 
     #[test]
@@ -1823,6 +1723,57 @@ mod tests {
         );
     }
 
+    /// Two folders at the top, one of them two levels deep, and a track beside them.
+    fn shelved() -> Library {
+        Library::build(
+            "Music".to_owned(),
+            &[
+                file(
+                    "HQ/Sierra/Cuban/1.flac",
+                    tagged("Cuban", "A", "Sierra Maestra", "Latin", 1),
+                ),
+                file(
+                    "HQ/Scientist/1.flac",
+                    tagged("Dub", "B", "Scientist", "Reggae", 1),
+                ),
+                file(
+                    "Flac/Spear/1.flac",
+                    tagged("Roots", "C", "Burning Spear", "Reggae", 1),
+                ),
+                file("loose.flac", tagged("Loose", "D", "Somebody", "Latin", 1)),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_collection_is_a_folder_at_the_top_of_the_library() {
+        assert_eq!(values_of(&shelved(), Facet::Collection), ["Flac", "HQ"]);
+    }
+
+    #[test]
+    fn a_collection_narrows_like_any_other_axis() {
+        let library = shelved();
+        let view = eager_view(&library);
+        let held = |position: &Position| {
+            selection(&library, &view, position)
+                .expect("every choice names a value")
+                .len()
+        };
+        let within = Position::default().narrowed(Facet::Collection, "HQ");
+        assert_eq!(held(&within), 2, "however deep the files sit");
+        assert_eq!(held(&within.narrowed(Facet::Genre, "Reggae")), 1);
+    }
+
+    #[test]
+    fn a_collection_is_not_a_tag_so_it_leaves_a_track_untagged() {
+        let library = Library::build(
+            "Music".to_owned(),
+            &[file("HQ/bare.flac", FileTags::default())],
+        );
+        assert_eq!(values_of(&library, Facet::Collection), ["HQ"]);
+        assert_eq!(untagged(&library, &eager_view(&library)), [0]);
+    }
+
     #[test]
     fn every_axis_has_a_code_of_its_own_that_reads_back() {
         let mut seen: Vec<char> = FACETS.iter().map(|facet| facet.code()).collect();
@@ -1832,7 +1783,6 @@ mod tests {
         assert_eq!(seen.len(), codes, "two axes share a code: {seen:?}");
         for facet in FACETS {
             assert_eq!(Facet::from_code(facet.code()), Some(*facet));
-            assert_ne!(facet.code(), SCOPE, "a code may not be the folder marker");
             assert_ne!(
                 facet.code(),
                 GROUP,

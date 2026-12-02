@@ -26,6 +26,10 @@ The menus from **Artists** to **Audio quality** are the default ones. You choose
 in what order, on the Settings page. Also available: **Works**, and the four figures behind
 **Audio quality**: **Bit depths**, **Channels**, **Sample rates** and **Formats**.
 
+**Collections** is also available. It lists the folders at the top of your music folder, and
+opening one narrows the other menus to the music inside it: **Collections**, then `Classical`, then
+**Genres**.
+
 On Denon and Marantz players using HEOS, **Folders** is called **📁 Directories**, because HEOS
 opens any first-screen entry with "folder" in its name on its own.
 
