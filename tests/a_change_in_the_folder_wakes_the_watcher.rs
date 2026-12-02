@@ -158,6 +158,27 @@ async fn what_the_platform_writes_for_itself_wakes_nobody() {
 }
 
 #[tokio::test]
+async fn reading_the_library_wakes_nobody() {
+    let tree = Tree::new("watch-read");
+    tree.album("Jazz/Album", &["01.wav"], true);
+    let root = root_of(&tree);
+    let mut watcher = watching(&root, Exclusions::default());
+    settled(&mut watcher).await;
+
+    for folder in ["", "Jazz", "Jazz/Album"] {
+        let listed = std::fs::read_dir(root.join(folder)).expect("a folder to list");
+        assert!(listed.count() > 0);
+    }
+    std::fs::read(root.join("Jazz/Album/01.wav")).expect("a track to play");
+    std::fs::read(root.join("Jazz/Album/cover.jpg")).expect("a cover to show");
+
+    assert!(
+        nothing(&mut watcher).await,
+        "inotify reports every open, and a pass that woke on its own walk would never stop"
+    );
+}
+
+#[tokio::test]
 async fn an_excluded_folder_is_not_a_change_and_the_watch_goes_on() {
     let tree = Tree::new("watch-excluded");
     tree.album("Jazz/Album", &["01.wav"], false);
