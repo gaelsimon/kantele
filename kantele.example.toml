@@ -57,6 +57,14 @@ exclude = []
 # library again.
 cover_art = "embedded"
 
+# A folder of pictures of artists, each file named after the artist it shows: `Jimi Hendrix.jpg`
+# is published on every entry listing Jimi Hendrix, in the artist, track artist and composer menus
+# and in a search. JPEG and PNG. Case and accents do not matter, and a character a file name cannot
+# hold may be written `_`, so `AC_DC.jpg` is AC/DC. Only the folder itself is listed, and it may
+# sit outside the music folder: it is watched, or looked at on the timer, as the music is. Unset
+# publishes no artist picture.
+# artist_pictures = "/volume1/music/Artists"
+
 [menus]
 # How many albums a selection may hold before the menus stop narrowing and show them.
 album_threshold = 24

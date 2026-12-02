@@ -186,6 +186,16 @@ pub fn effective(resolved: &Resolved) -> Effective {
         Apply::Reread,
     );
     add(
+        "scan.artist_pictures",
+        "Artist pictures",
+        scan.artist_pictures
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "off".to_owned()),
+        written(&scan.artist_pictures),
+        Apply::Reread,
+    );
+    add(
         "menus.album_threshold",
         "Albums shown in a list",
         menus.album_threshold.to_string(),
@@ -263,6 +273,11 @@ fn note_for(key: &str, file: Option<&Path>) -> Option<String> {
             "The server does not scan these names or paths, and never scans {}.",
             either(SKIPPED_FOLDERS)
         )),
+        "scan.artist_pictures" => Some(
+            "An artist gets the JPEG or PNG image that has the name of the artist, for example \
+             Jimi Hendrix.jpg."
+                .to_owned(),
+        ),
         "clients" => Some(format!(
             "Edit the device profiles in {}.",
             file.map_or_else(
@@ -378,6 +393,27 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["folder", "embedded"]
         );
+    }
+
+    #[test]
+    fn the_folder_of_artist_pictures_is_off_until_chosen_and_a_pass_applies_it() {
+        let offered = |config| {
+            effective(&resolved(config))
+                .settings
+                .into_iter()
+                .find(|setting| setting.key == "scan.artist_pictures")
+                .expect("the page is offered it")
+        };
+        let unset = offered(Config::default());
+        assert_eq!(unset.value, "off");
+        assert_eq!(unset.as_written, serde_json::Value::Null);
+        assert_eq!(unset.apply, Apply::Reread, "only a pass lists the folder");
+        assert!(unset.note.is_some_and(|note| note.contains(".jpg")));
+
+        let set = offered(
+            Config::parse("[scan]\nartist_pictures = \"/srv/artist_cover\"\n").expect("it parses"),
+        );
+        assert_eq!(set.as_written, serde_json::json!("/srv/artist_cover"));
     }
 
     #[test]

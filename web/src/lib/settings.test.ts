@@ -26,6 +26,7 @@ const KEYS = [
   'scan.sweep_minutes',
   'scan.exclude',
   'scan.cover_art',
+  'scan.artist_pictures',
   'menus.album_threshold',
   'menus.alpha_group',
   'menus.recent',
@@ -93,6 +94,11 @@ describe('the control a key is edited with', () => {
       ],
     });
     expect(shapeOf(offered).kind).toBe('choice');
+  });
+
+  it('is a folder to choose where the key names one, set or not', () => {
+    expect(shapeOf(setting('scan.artist_pictures', null)).kind).toBe('folder');
+    expect(shapeOf(setting('scan.artist_pictures', '/srv/artists')).kind).toBe('folder');
   });
 
   it('only shows a value it has no control for', () => {

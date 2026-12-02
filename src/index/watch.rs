@@ -44,6 +44,16 @@ impl Watcher {
         quiet: Duration,
         exclude: scan::Exclusions,
     ) -> notify_debouncer_full::notify::Result<Self> {
+        Self::start_beside(roots, quiet, exclude, None)
+    }
+
+    /// The same, with one folder outside the tree watched too, itself and nothing under it.
+    pub fn start_beside(
+        roots: impl Into<Roots>,
+        quiet: Duration,
+        exclude: scan::Exclusions,
+        beside: Option<&Path>,
+    ) -> notify_debouncer_full::notify::Result<Self> {
         let roots = roots.into();
         // One slot: the channel carries a signal, the paths sit in `pending`.
         let (sender, changes) = mpsc::channel(1);
@@ -65,6 +75,14 @@ impl Watcher {
         )?;
         for root in roots.paths() {
             debouncer.watch(root, RecursiveMode::Recursive)?;
+        }
+        if let Some(folder) = beside.filter(|folder| roots.relative(folder).is_none())
+            && let Err(error) = debouncer.watch(folder, RecursiveMode::NonRecursive)
+        {
+            tracing::warn!(
+                folder = %folder.display(), %error,
+                "not watching this folder: what changes in it is seen at the next timed check"
+            );
         }
         tracing::info!(
             folder = %roots.describe(),

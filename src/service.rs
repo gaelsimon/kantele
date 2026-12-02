@@ -13,7 +13,7 @@ use crate::browse;
 use crate::index::refusals::{Cause, Refusals};
 use crate::index::scan::Underway;
 use crate::index::store::Cache;
-use crate::index::{Library, Roots, Scan, ScanOptions, Store, scan, sweep, watch};
+use crate::index::{Library, Pictures, Roots, Scan, ScanOptions, Store, scan, sweep, watch};
 use crate::upnp::device::Device;
 
 /// The folders a pass covered, which is what a report of it hands on.
@@ -323,6 +323,10 @@ pub fn remembered(indexing: &Indexing, store: &mut Option<Store>) -> Option<Libr
         &playlists,
         &indexing.menus.ignored(),
         &held,
+    )
+    .picturing_artists(
+        indexing.options.artist_pictures.as_deref(),
+        &Pictures::default(),
     );
     library.keep_stored_refusals(refused);
     drop(files);
@@ -423,13 +427,28 @@ impl Pass {
 
 /// One pass over the library: read what changed, stamp the dates, write the rows back.
 pub fn index(indexing: &Indexing, store: &mut Option<Store>, pass: Pass) -> Result<Indexed> {
-    let indexed = indexing_pass(indexing, store, pass);
+    index_keeping(indexing, store, pass, &Pictures::default())
+}
+
+/// The same pass, opening no artist picture `held` describes as the folder still lists it.
+fn index_keeping(
+    indexing: &Indexing,
+    store: &mut Option<Store>,
+    pass: Pass,
+    held: &Pictures,
+) -> Result<Indexed> {
+    let indexed = indexing_pass(indexing, store, pass, held);
     // However it ended, nothing is underway now.
     indexing.underway.progress.done();
     indexed
 }
 
-fn indexing_pass(indexing: &Indexing, store: &mut Option<Store>, pass: Pass) -> Result<Indexed> {
+fn indexing_pass(
+    indexing: &Indexing,
+    store: &mut Option<Store>,
+    pass: Pass,
+    held: &Pictures,
+) -> Result<Indexed> {
     let content_dir = indexing.root();
     let cache = if pass == Pass::Reread {
         tracing::info!("ignoring the store's cache on request: every file will be read");
@@ -513,7 +532,9 @@ fn indexing_pass(indexing: &Indexing, store: &mut Option<Store>, pass: Pass) -> 
     Ok(Indexed {
         complete,
         changed: persisted.changed,
-        library: scan.library,
+        library: scan
+            .library
+            .picturing_artists(indexing.options.artist_pictures.as_deref(), held),
         pass: report,
     })
 }
@@ -770,7 +791,8 @@ pub async fn keep_fresh(
                 None => return,
             },
             () = next_sweep(&mut sweeps) => {
-                let (returned, found) = look(&settings, store).await;
+                let (returned, found) =
+                    look(&settings, store, device.served().library.clone()).await;
                 store = returned;
                 match found {
                     Some(pass) => Some(pass),
@@ -787,9 +809,14 @@ pub async fn keep_fresh(
         };
         let fresh = indexing.now();
         let was_watched = watcher.is_some();
-        if fresh.roots != settings.roots {
+        let moved = fresh.roots != settings.roots;
+        if moved {
             tracing::info!(folder = %fresh.roots.describe(), "the music folders changed");
+        }
+        if moved || fresh.options.artist_pictures != settings.options.artist_pictures {
             (watcher, ceiling) = watching(&fresh).await;
+        }
+        if moved {
             store = repointed(store, fresh.roots.clone()).await;
         }
         if fresh.options.sweep != settings.options.sweep || watcher.is_some() != was_watched {
@@ -835,8 +862,11 @@ async fn watching(indexing: &Indexing) -> (Option<watch::Watcher>, Option<Option
     }
     let folder = indexing.roots.clone();
     let exclude = indexing.options.exclude.clone();
-    match tokio::task::spawn_blocking(move || watch::Watcher::start(folder, watch::QUIET, exclude))
-        .await
+    let pictures = indexing.options.artist_pictures.clone();
+    match tokio::task::spawn_blocking(move || {
+        watch::Watcher::start_beside(folder, watch::QUIET, exclude, pictures.as_deref())
+    })
+    .await
     {
         Ok(Ok(watcher)) => (Some(watcher), None),
         Ok(Err(error)) => {
@@ -952,14 +982,34 @@ async fn next_sweep(sweeps: &mut Option<tokio::time::Interval>) {
     }
 }
 
+/// Whether the folder of artist pictures lists something else than the library served was built
+/// from. A folder that cannot be listed holds nothing, or every look at it would be a change.
+fn pictures_moved(indexing: &Indexing, served: &Library) -> bool {
+    indexing
+        .options
+        .artist_pictures
+        .as_deref()
+        .is_some_and(|folder| {
+            Pictures::listing(folder).unwrap_or_default() != *served.pictures().listed()
+        })
+}
+
 /// One look at the tree on a blocking thread, with the store lent to it and handed back.
-async fn look(indexing: &Indexing, store: Option<Store>) -> (Option<Store>, Option<Pass>) {
+async fn look(
+    indexing: &Indexing,
+    store: Option<Store>,
+    served: Arc<Library>,
+) -> (Option<Store>, Option<Pass>) {
     let indexing = indexing.clone();
     let looked = tokio::task::spawn_blocking(move || {
         let found = match store.as_ref() {
             Some(held) => guarded(|| sweep(&indexing, held)),
             None => Ok(None),
         };
+        // No row holds a picture, so a tree that agrees with the rows may still have new ones.
+        let found = found.map(|found| {
+            found.or_else(|| pictures_moved(&indexing, &served).then_some(Pass::Whole))
+        });
         (store, found)
     })
     .await;
@@ -1049,7 +1099,8 @@ async fn rebuild(
     let scope = pass.scope();
     let mut moved = store;
     let began = passes.begin();
-    let serving_nothing = device.served().library.is_empty();
+    let served = device.served().library.clone();
+    let serving_nothing = served.is_empty();
     let owed = passes.take_publication_owed();
     let underway = indexing.underway.clone();
     let mut publisher = None;
@@ -1061,10 +1112,12 @@ async fn rebuild(
     let scanned = tokio::task::spawn_blocking(move || {
         // The store stays outside the guard.
         let derived = guarded(|| {
-            let indexed = index(&indexing, &mut moved, pass)?;
+            let indexed = index_keeping(&indexing, &mut moved, pass, served.pictures())?;
             // Only what gets published is worth the menus and the counts over every track,
             // which the device builds under its lock.
-            let worth_it = indexed.changed || serving_nothing || owed;
+            // No row holds a picture, so the rows agreeing says nothing about them.
+            let repictured = indexed.library.pictures() != served.pictures();
+            let worth_it = indexed.changed || serving_nothing || owed || repictured;
             Ok(Derived {
                 library: worth_it.then_some(indexed.library),
                 complete: indexed.complete,
@@ -1850,6 +1903,125 @@ mod tests {
             "the tree agrees with the rows, but not with the index being served"
         );
         assert_eq!(device.served().library.len(), 5);
+    }
+
+    /// No row of the store remembers a picture, so the tree agreeing with the rows says nothing
+    /// about the pictures.
+    #[tokio::test]
+    async fn a_picture_that_arrives_where_no_music_moved_is_published_by_the_next_pass() {
+        let tree = Tree::new("picture-arrives");
+        tree.album("Sierra Maestra", 2);
+        let pictures = Tree::new("picture-arrives-pictures");
+        let device = Arc::new(device(Library::default()));
+        let passes = Passes::default();
+        let indexing = Indexing {
+            options: ScanOptions {
+                artist_pictures: Some(pictures.0.clone()),
+                ..ScanOptions::default()
+            },
+            ..Indexing::of(&tree.0)
+        };
+        let live = Arc::new(Live::new(indexing.clone()));
+        let store = Some(Store::in_memory().expect("a store"));
+        let again =
+            |store, done| rebuild(&device, &passes, &live, &indexing, store, Pass::Whole, done);
+
+        let store = again(store, "first").await;
+        let store = again(store, "nothing moved").await;
+        assert_eq!(
+            passes.last().expect("a report").outcome,
+            Outcome::Agreed,
+            "the same pictures are no reason to publish"
+        );
+
+        std::fs::write(pictures.0.join("Fela Kuti.jpg"), [0xFF, 0xD8, 0xFF, 0xE0])
+            .expect("a picture");
+        let _store = again(store, "a picture").await;
+
+        assert_eq!(passes.last().expect("a report").outcome, Outcome::Published);
+        assert!(
+            device
+                .served()
+                .library
+                .artist_picture("Fela Kuti")
+                .is_some()
+        );
+    }
+
+    /// What the file holds is swapped for no image at all under the same size and date: a pass
+    /// that opened it again would lose the picture.
+    #[tokio::test]
+    async fn a_pass_opens_no_picture_the_folder_lists_as_it_did() {
+        let tree = Tree::new("picture-kept");
+        tree.album("Sierra Maestra", 2);
+        let pictures = Tree::new("picture-kept-pictures");
+        let picture = pictures.0.join("Fela Kuti.jpg");
+        std::fs::write(&picture, [0xFF, 0xD8, 0xFF, 0xE0]).expect("a picture");
+        let device = Arc::new(device(Library::default()));
+        let passes = Passes::default();
+        let indexing = Indexing {
+            options: ScanOptions {
+                artist_pictures: Some(pictures.0.clone()),
+                ..ScanOptions::default()
+            },
+            ..Indexing::of(&tree.0)
+        };
+        let live = Arc::new(Live::new(indexing.clone()));
+        let store = Some(Store::in_memory().expect("a store"));
+        let again =
+            |store, done| rebuild(&device, &passes, &live, &indexing, store, Pass::Whole, done);
+        let store = again(store, "first").await;
+
+        let dated = std::fs::metadata(&picture)
+            .and_then(|metadata| metadata.modified())
+            .expect("a date");
+        std::fs::write(&picture, [0; 4]).expect("swapped");
+        std::fs::File::options()
+            .write(true)
+            .open(&picture)
+            .and_then(|file| file.set_modified(dated))
+            .expect("dated as before");
+        let _store = again(store, "nothing listed moved").await;
+
+        assert_eq!(passes.last().expect("a report").outcome, Outcome::Agreed);
+        assert!(
+            device
+                .served()
+                .library
+                .artist_picture("Fela Kuti")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_look_finds_the_picture_that_arrived_and_a_missing_folder_is_not_one_at_every_look() {
+        let pictures = Tree::new("pictures-looked-at");
+        let indexing = Indexing {
+            options: ScanOptions {
+                artist_pictures: Some(pictures.0.clone()),
+                ..ScanOptions::default()
+            },
+            ..Indexing::default()
+        };
+        let served = Library::default().picturing_artists(Some(&pictures.0), &Pictures::default());
+        assert!(!pictures_moved(&indexing, &served), "nothing moved");
+        assert!(
+            !pictures_moved(&Indexing::default(), &served),
+            "no folder is named"
+        );
+
+        std::fs::write(pictures.0.join("Fela Kuti.jpg"), [0xFF, 0xD8, 0xFF, 0xE0])
+            .expect("a picture");
+        assert!(pictures_moved(&indexing, &served));
+
+        let nowhere = Indexing {
+            options: ScanOptions {
+                artist_pictures: Some(pictures.0.join("gone")),
+                ..ScanOptions::default()
+            },
+            ..Indexing::default()
+        };
+        assert!(!pictures_moved(&nowhere, &Library::default()));
     }
 
     /// The pass loop holds the settings it started under; a setting written while the pass ran

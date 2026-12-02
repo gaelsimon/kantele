@@ -235,3 +235,54 @@ async fn a_folder_that_is_not_there_is_refused_rather_than_watched() {
         "a watch on nothing would report nothing for ever"
     );
 }
+
+#[tokio::test]
+async fn a_picture_dropped_in_the_folder_beside_the_music_asks_for_a_whole_pass() {
+    let tree = Tree::new("watch-pictures-music");
+    tree.album("Jazz/Album", &["01.wav"], false);
+    let pictures = Tree::new("watch-pictures");
+    std::fs::create_dir_all(pictures.path("more")).expect("a folder under it");
+    let (root, beside) = (root_of(&tree), root_of(&pictures));
+    let mut watcher =
+        Watcher::start_beside(root.as_path(), QUIET, Exclusions::default(), Some(&beside))
+            .expect("a watch on two folders that exist");
+    settled(&mut watcher).await;
+
+    std::fs::write(beside.join("Fela Kuti.jpg"), fixtures::jpeg()).expect("a picture");
+    let change = all_of(&mut watcher).await;
+
+    assert!(
+        change
+            .paths
+            .iter()
+            .any(|path| path.ends_with("Fela Kuti.jpg")),
+        "{change:?}"
+    );
+    assert_eq!(
+        Pass::for_change(root.as_path(), &change),
+        Pass::Whole,
+        "no folder of the tree holds it, and only a pass lists the pictures"
+    );
+
+    std::fs::read(beside.join("Fela Kuti.jpg")).expect("the picture is served");
+    assert!(
+        nothing(&mut watcher).await,
+        "a picture served is not a change"
+    );
+}
+
+#[tokio::test]
+async fn a_folder_of_pictures_that_is_not_there_does_not_cost_the_watch_on_the_music() {
+    let tree = Tree::new("watch-pictures-missing");
+    tree.album("Jazz/Album", &["01.wav"], false);
+    let root = root_of(&tree);
+    let missing = root.with_file_name("kantele-no-such-pictures-folder");
+    let mut watcher =
+        Watcher::start_beside(root.as_path(), QUIET, Exclusions::default(), Some(&missing))
+            .expect("the music is watched all the same");
+    settled(&mut watcher).await;
+
+    tree.write("Jazz/Album/02.wav", 2);
+
+    assert!(!next(&mut watcher).await.paths.is_empty());
+}

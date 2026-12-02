@@ -55,6 +55,13 @@ disks, more is slower, because the disk spends its time seeking.
 **Preferred cover.** Whether the image in the folder or the picture embedded in the file wins when
 an album has both. See [covers](tagging.md#covers).
 
+**Artist pictures.** A folder of images, each named after the artist it shows. `Jimi Hendrix.jpg`
+appears beside Jimi Hendrix in the artist menus and in a search, on a player that shows a picture
+there. JPEG and PNG. Case and accents do not matter, and a character a file name cannot hold may be
+written `_`: `AC_DC.jpg` is AC/DC. The folder may sit outside your music folder, and only the
+folder itself is read. A picture you add or remove is noticed the way
+[new music](getting-started.md#new-music) is.
+
 **Words to ignore in the sort order.** Leading words skipped when sorting a name, such as `The`,
 `Les` or `L'`. A sort tag in the file wins over this list.
 

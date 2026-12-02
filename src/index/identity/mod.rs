@@ -59,6 +59,7 @@ const TRACK: &str = "tr-";
 const RELEASE: &str = "al-";
 const ARTIST: &str = "ar-";
 const PLAYLIST: &str = "pl-";
+const PICTURE: &str = "pi-";
 
 /// The letter a disc carries after its album's identifier and a dot.
 pub const DISC: char = 'd';
@@ -782,6 +783,10 @@ pub fn uuid(value: Option<&str>) -> Option<&str> {
 
 pub fn playlist(relative: &str) -> ObjectId {
     hashed(PLAYLIST, &format!("playlist/path/{relative}"))
+}
+
+pub fn picture(name: &str) -> ObjectId {
+    hashed(PICTURE, &format!("picture/name/{name}"))
 }
 
 fn hashed(prefix: &str, material: &str) -> ObjectId {

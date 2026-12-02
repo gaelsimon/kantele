@@ -66,6 +66,7 @@ const shapes: Record<string, Shape> = {
     kind: 'choice',
     note: 'If this image is not available, the server uses the other image.',
   },
+  'scan.artist_pictures': { kind: 'folder' },
   'menus.sort_ignore': {
     kind: 'words',
     note: "Examples: The, Les, L'. Separate the words with commas.",
@@ -98,6 +99,7 @@ const sections: { title: string; each: boolean; note?: string; keys: string[] }[
       'scan.sweep_minutes',
       'scan.threads',
       'scan.cover_art',
+      'scan.artist_pictures',
       'menus.sort_ignore',
       'http_port',
       'icon',
