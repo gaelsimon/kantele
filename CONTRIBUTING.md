@@ -28,10 +28,12 @@ only copy of the five modes, and it sits in the API because the words a reader s
 core's business; the page renders `setting.says` and keeps none of its own.
 
 `tools/package-spk.sh` builds the Synology package, one file carrying both architectures and
-declared `noarch`, because a package source serves one catalogue to every model. It wants
-`cargo-zigbuild` for the musl targets and ImageMagick to render the DSM icons from
-`assets/icon.svg`, and it runs on any platform. `tools/package-index.py` writes the catalogue that
-package source serves, reading the package it offers rather than being told what is in it.
+declared `noarch`, because a package source serves one catalogue to every model. It wants `zig`
+to compile SQLite for the musl targets and ImageMagick to render the DSM icons from
+`assets/icon.svg`, and it runs on macOS and Linux. `.cargo/config.toml` has rustc link those
+targets itself, against the musl that ships with them. `tools/package-index.py` writes the
+catalogue that package source serves, reading the package it offers rather than being told what
+is in it.
 
 ## Testing
 

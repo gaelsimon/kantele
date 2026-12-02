@@ -15,15 +15,15 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           target: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
-          # zig's linker notes the -O1 rustc passes it, and a note is not a reason to fail a build.
+          # A warning is not a reason to fail a release.
           build-warnings: allow
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # zig compiles SQLite; .cargo/config.toml has rustc do the linking.
       - uses: mlugg/setup-zig@v2
-      - run: cargo install cargo-zigbuild --locked
       # librsvg is what ImageMagick renders the icon through; without it the SVG comes out wrong.
       - run: sudo apt-get update && sudo apt-get install -y imagemagick librsvg2-bin
       - run: tools/package-spk.sh

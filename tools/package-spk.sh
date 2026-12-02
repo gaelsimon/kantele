@@ -58,7 +58,7 @@ mkdir -p "$payload/bin" "$payload/share" "$payload/ui/images"
 for arch in x86_64 armv8; do
   target="$(target_for "$arch")"
   echo "== $arch: building $target"
-  cargo zigbuild --release --target "$target"
+  CARGO_PROFILE_RELEASE_STRIP=symbols cargo build --release --target "$target"
   cp "target/$target/release/kantele" "$payload/bin/kantele-$arch"
 done
 
