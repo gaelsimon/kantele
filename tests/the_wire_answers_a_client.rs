@@ -921,6 +921,47 @@ fn serving_files(files: &[kantele::index::Scanned], settings: kantele::browse::S
     )
 }
 
+/// A Browse as HEOS sends one.
+fn heos_browse(object: &str, start: usize, count: usize) -> Request<Body> {
+    let mut request = browse(object, "BrowseDirectChildren", start, count);
+    request.headers_mut().insert(
+        header::USER_AGENT,
+        "LINUX UPnP/1.0 Denon-Heos/7241bf6c"
+            .parse()
+            .expect("a header value"),
+    );
+    request
+}
+
+#[tokio::test]
+async fn heos_is_answered_a_slice_it_can_take_and_the_rest_when_it_asks() {
+    let files: Vec<_> = (1..=150)
+        .map(|track| {
+            fixtures::tagged(
+                &format!("Long/{track:03}.wav"),
+                "Long",
+                "Somebody",
+                "Soul",
+                track,
+            )
+        })
+        .collect();
+    let server = serving_files(&files, kantele::browse::Settings::default());
+    let counts = |answer: String| (returned_in(&answer), total_in(&answer));
+
+    let first = body_of(ask(&server, heos_browse("music", 0, 1000)).await).await;
+    assert_eq!(counts(first), (100, 150));
+    let rest = body_of(ask(&server, heos_browse("music", 100, 900)).await).await;
+    assert_eq!(counts(rest), (50, 150));
+
+    let anyone_else = browse("music", "BrowseDirectChildren", 0, 1000);
+    assert_eq!(
+        counts(body_of(ask(&server, anyone_else).await).await),
+        (150, 150),
+        "a client that asked for a thousand and is not HEOS gets what it asked for"
+    );
+}
+
 #[tokio::test]
 async fn the_collections_menu_narrows_one_top_folder_by_tag() {
     let files = vec![

@@ -87,8 +87,9 @@ sort_ignore = ["The"]
 
 # Control points that need an answer differing from the conservative one. One profile is built in,
 # for Denon HEOS, which opens a root entry titled with the word "folder" on its own: it is shown the
-# folder view as "📁 Directories". A profile here naming the same client replaces the built-in one
-# whole, keys included. This file is where a new one is added, without waiting for a release. A
+# folder view as "📁 Directories". HEOS also queues nothing from a container when one answer lists
+# too much, so no answer lists it more than a hundred entries and it asks for the rest. A profile
+# here naming the same client replaces the built-in one whole, keys included. This file is where a new one is added, without waiting for a release. A
 # client no profile names is answered conservatively and written to the log once, by what it calls
 # itself.
 #
@@ -104,6 +105,8 @@ sort_ignore = ["The"]
 # rate_cap = 2.0
 # # What this client is shown as the title of the folder view at the root.
 # folder_view = "Directories"
+# # The most entries one answer lists, however many the client asked for. It asks for the rest.
+# list_cap = 100
 #
 # # Per format, keyed on the MIME type this server would otherwise send.
 # [clients.formats."audio/x-dsf"]
