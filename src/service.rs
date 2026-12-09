@@ -1549,6 +1549,8 @@ mod tests {
             false,
             false,
         ));
+        // The loop keeps only the numbers it was listening for, so it has to run first.
+        tokio::task::yield_now().await;
 
         // Nothing rescanned: the page alone moved it, and the page has no store to write to.
         let applied = device
