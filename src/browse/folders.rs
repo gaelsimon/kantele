@@ -239,14 +239,6 @@ pub(super) fn folder_named(view: &View, wanted: &str) -> Option<String> {
         .map(|node| node.path.clone())
 }
 
-/// The tracks a folder scope selects, or nothing where it names no folder.
-pub(super) fn scoped(view: &View, wanted: &str) -> Option<Vec<usize>> {
-    view.folders()
-        .by_digest
-        .get(wanted)
-        .map(|at| view.folders().below(*at))
-}
-
 #[cfg(test)]
 pub(super) fn inside(track: &Track, folder: &str) -> bool {
     folder.is_empty() || track.relative.starts_with(&format!("{folder}/"))

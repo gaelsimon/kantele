@@ -76,7 +76,8 @@ recent = 300
 # view, the playlists and the untagged tracks do not depend on it. `date` offers years. `quality` sums a
 # file up in one word, from Lossy up through CD, HD, DXD and DSD64; `bits`, `channels`,
 # `frequency` and `type` offer the four figures behind that word. `work` offers the works a
-# tagger named.
+# tagger named. `collection` offers the folders at the top of the library, so one of them can be
+# narrowed by tag.
 axes = ["artist", "genre", "composer", "date", "all-artists", "quality"]
 
 # Words looked past when ordering a name or a title that has no sort tag, so The Beatles files
@@ -86,8 +87,9 @@ sort_ignore = ["The"]
 
 # Control points that need an answer differing from the conservative one. One profile is built in,
 # for Denon HEOS, which opens a root entry titled with the word "folder" on its own: it is shown the
-# folder view as "📁 Directories". A profile here naming the same client replaces the built-in one
-# whole, keys included. This file is where a new one is added, without waiting for a release. A
+# folder view as "📁 Directories". HEOS also queues nothing from a container when one answer lists
+# too much, so no answer lists it more than a hundred entries and it asks for the rest. A profile
+# here naming the same client replaces the built-in one whole, keys included. This file is where a new one is added, without waiting for a release. A
 # client no profile names is answered conservatively and written to the log once, by what it calls
 # itself.
 #
@@ -103,6 +105,8 @@ sort_ignore = ["The"]
 # rate_cap = 2.0
 # # What this client is shown as the title of the folder view at the root.
 # folder_view = "Directories"
+# # The most entries one answer lists, however many the client asked for. It asks for the rest.
+# list_cap = 100
 #
 # # Per format, keyed on the MIME type this server would otherwise send.
 # [clients.formats."audio/x-dsf"]

@@ -35,6 +35,8 @@ pub struct Profile {
     pub rate_cap: Option<f32>,
     /// What the folder view is called at the root for this client, instead of its own title.
     pub folder_view: Option<String>,
+    /// The most entries one answer lists, however many were asked for.
+    pub list_cap: Option<usize>,
 }
 
 impl Profile {
@@ -58,6 +60,14 @@ impl Profile {
         Some((!claimed.is_empty()).then_some(claimed))
     }
 
+    /// How many entries an answer lists for a request asking for this many, zero asking for all.
+    pub fn listed(&self, asked: usize) -> usize {
+        match self.list_cap {
+            Some(cap) if cap > 0 && (asked == 0 || asked > cap) => cap,
+            _ => asked,
+        }
+    }
+
     fn claims(&self, said: &str) -> bool {
         self.matches
             .iter()
@@ -74,6 +84,10 @@ pub fn conservative() -> &'static Profile {
 /// shown the folder view under another name. Measured on a Denon amplifier, September 2026.
 pub const HEOS_FOLDER_VIEW: &str = "📁 Directories";
 
+/// HEOS drops the whole queue it is building when one answer lists too much. Measured on a Marantz
+/// amplifier, December 2026.
+pub const HEOS_LIST_CAP: usize = 100;
+
 /// Client names kept for the log's sake at most; a caller writing a new `User-Agent` on every
 /// request must not grow this, nor fill the log with a line for each one.
 const NAMED: usize = 64;
@@ -85,6 +99,7 @@ fn built_in() -> Vec<Profile> {
         name: "heos".to_owned(),
         matches: vec!["Denon-Heos".to_owned()],
         folder_view: Some(HEOS_FOLDER_VIEW.to_owned()),
+        list_cap: Some(HEOS_LIST_CAP),
         ..Profile::default()
     }]
 }
@@ -188,11 +203,35 @@ mod tests {
         let built_in = nothing_configured.resolve(&asking("LINUX UPnP/1.0 Denon-Heos/2d74b8"));
         assert_eq!(built_in.name, "heos");
         assert_eq!(built_in.folder_view.as_deref(), Some(HEOS_FOLDER_VIEW));
+        assert_eq!(built_in.list_cap, Some(HEOS_LIST_CAP));
 
         let configured = Profiles::new(vec![profile("mine", &["Denon-Heos"])]);
         let replaced = configured.resolve(&asking("LINUX UPnP/1.0 Denon-Heos/2d74b8"));
         assert_eq!(replaced.name, "mine");
         assert_eq!(replaced.folder_view, None);
+    }
+
+    #[test]
+    fn a_capped_answer_lists_no_more_than_the_cap_whatever_was_asked() {
+        let capped = Profile {
+            list_cap: Some(100),
+            ..Profile::default()
+        };
+        assert_eq!(capped.listed(1000), 100);
+        assert_eq!(capped.listed(0), 100, "zero asks for everything");
+        assert_eq!(capped.listed(61), 61);
+        assert_eq!(Profile::default().listed(1000), 1000);
+        assert_eq!(Profile::default().listed(0), 0);
+    }
+
+    #[test]
+    fn a_cap_of_zero_caps_nothing() {
+        let uncapped = Profile {
+            list_cap: Some(0),
+            ..Profile::default()
+        };
+        assert_eq!(uncapped.listed(1000), 1000);
+        assert_eq!(uncapped.listed(0), 0);
     }
 
     #[test]

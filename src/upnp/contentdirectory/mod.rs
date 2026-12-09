@@ -43,7 +43,6 @@ impl Fault {
 }
 
 pub const ARTISTS: &str = "artists";
-const TAG_VIEW_TITLE: &str = "By tags";
 
 struct Menus {
     root: ObjectId,
@@ -85,7 +84,10 @@ pub fn browse(
     let menus = &*MENUS;
     match request.browse_flag {
         BrowseFlag::DirectChildren => {
-            let window = Window::new(request.starting_index, request.requested_count);
+            let window = Window::new(
+                request.starting_index,
+                to.profile.listed(request.requested_count),
+            );
             let listing = children(library, view, menus, &request.object_id, window)
                 .ok_or(Fault::NO_SUCH_OBJECT)?;
             let (page, total) = listing.page(window);
@@ -124,7 +126,10 @@ pub fn search(
     let menus = &*MENUS;
     let space =
         search_space(library, view, menus, &request.container_id).ok_or(Fault::NO_SUCH_OBJECT)?;
-    let window = Window::new(request.starting_index, request.requested_count);
+    let window = Window::new(
+        request.starting_index,
+        to.profile.listed(request.requested_count),
+    );
     let matched = match space {
         Space::Whole(kinds) => indexed_matches(library, view, menus, kinds, &criteria, window),
         Space::Children(children) => Listing::All(
