@@ -71,7 +71,7 @@ pub(super) fn indexed_matches<'a>(
             Kind::Artists => matched.keep_matching(
                 library.artists(),
                 |at| criteria.matches(&searchable.artists.object(at)),
-                |artist| artist_child(artist, &menus.artists),
+                |artist| artist_child(library, artist, &menus.artists),
             ),
             Kind::Tracks => matched.keep_matching(
                 library.tracks(),

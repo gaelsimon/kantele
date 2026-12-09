@@ -75,6 +75,8 @@ pub struct Scan {
     pub exclude: Vec<String>,
     /// Which cover wins where a folder image and an embedded picture both exist.
     pub cover_art: Option<crate::index::artwork::Prefer>,
+    /// A folder of images, each named after the artist it shows.
+    pub artist_pictures: Option<PathBuf>,
 }
 
 /// What the menus are allowed to do.
@@ -198,6 +200,7 @@ impl Config {
             },
             exclude: Exclusions::new(self.scan.exclude.iter().map(String::as_str)),
             cover_art: self.scan.cover_art.unwrap_or(defaults.cover_art),
+            artist_pictures: self.scan.artist_pictures.clone(),
         }
     }
 
@@ -471,6 +474,7 @@ impl Resolved {
             "scan.sweep_minutes" => file(|read| read.scan.sweep_minutes.is_some()),
             "scan.exclude" => file(|read| !read.scan.exclude.is_empty()),
             "scan.cover_art" => file(|read| read.scan.cover_art.is_some()),
+            "scan.artist_pictures" => file(|read| read.scan.artist_pictures.is_some()),
             "menus.album_threshold" => file(|read| read.menus.album_threshold.is_some()),
             "menus.alpha_group" => file(|read| read.menus.alpha_group.is_some()),
             "menus.recent" => file(|read| read.menus.recent.is_some()),
@@ -720,6 +724,17 @@ mod tests {
             config.scan_options().cover_art,
             crate::index::artwork::Prefer::Embedded
         );
+    }
+
+    #[test]
+    fn the_folder_of_artist_pictures_is_read_from_the_file_and_nobody_has_one_by_default() {
+        let config =
+            Config::parse("[scan]\nartist_pictures = \"/srv/artist_cover\"\n").expect("it parses");
+        assert_eq!(
+            config.scan_options().artist_pictures,
+            Some(PathBuf::from("/srv/artist_cover"))
+        );
+        assert_eq!(Config::default().scan_options().artist_pictures, None);
     }
 
     #[test]

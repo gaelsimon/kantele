@@ -76,7 +76,7 @@ pub(super) fn children<'a>(
             album_child(&library.albums()[at], &menus.albums)
         }),
         Named::Artists => flat(library.artists().len(), &|at| {
-            artist_child(&library.artists()[at], &menus.artists)
+            artist_child(library, &library.artists()[at], &menus.artists)
         }),
         Named::Music => flat(library.tracks().len(), &|at| {
             didl::Child::item(&library.tracks()[at], &menus.music)
@@ -253,6 +253,17 @@ fn recent_children<'a>(
         .collect()
 }
 
+/// A value of an axis of people is a person, whichever tag named them.
+fn picture_of<'a>(
+    library: &'a Library,
+    class: &str,
+    title: &str,
+) -> Option<(&'a ObjectId, &'a Artwork)> {
+    (class == didl::ARTIST)
+        .then(|| library.artist_picture(title))
+        .flatten()
+}
+
 fn facet_children<'a>(
     library: &'a Library,
     view: &'a View,
@@ -266,6 +277,7 @@ fn facet_children<'a>(
         let id = ObjectId::new(id).expect("a position identifier is inside the alphabet");
         didl::Child::Container(didl::ContainerSpec {
             class,
+            art: picture_of(library, class, &title),
             ..didl::ContainerSpec::menu(id, parent.clone(), title, children)
         })
     };
@@ -461,6 +473,7 @@ pub(super) fn metadata<'a>(
                 .map_or(didl::MENU, |(facet, _)| facet.class());
             menu(didl::ContainerSpec {
                 class,
+                art: picture_of(library, class, &title),
                 ..didl::ContainerSpec::menu(here, parent, title, children)
             })
         }
@@ -491,7 +504,7 @@ fn minted_metadata<'a>(
         return Some(album_child(album, &menus.albums));
     }
     if let Some(artist) = library.artist(object) {
-        return Some(artist_child(artist, &menus.artists));
+        return Some(artist_child(library, artist, &menus.artists));
     }
     library
         .playlist(object)
@@ -556,9 +569,14 @@ pub(super) fn album_like<'a>(
     }
 }
 
-fn artist_spec<'a>(artist: &'a Artist, parent: ObjectId) -> didl::ContainerSpec<'a> {
+fn artist_spec<'a>(
+    library: &'a Library,
+    artist: &'a Artist,
+    parent: ObjectId,
+) -> didl::ContainerSpec<'a> {
     didl::ContainerSpec {
         class: didl::ARTIST,
+        art: library.artist_picture(&artist.name),
         ..didl::ContainerSpec::menu(
             artist.id.clone(),
             parent,
@@ -572,8 +590,12 @@ pub(super) fn album_child<'a>(album: &'a Album, parent: &ObjectId) -> didl::Chil
     didl::Child::Container(album_spec(album, parent.clone()))
 }
 
-pub(super) fn artist_child<'a>(artist: &'a Artist, parent: &ObjectId) -> didl::Child<'a> {
-    didl::Child::Container(artist_spec(artist, parent.clone()))
+pub(super) fn artist_child<'a>(
+    library: &'a Library,
+    artist: &'a Artist,
+    parent: &ObjectId,
+) -> didl::Child<'a> {
+    didl::Child::Container(artist_spec(library, artist, parent.clone()))
 }
 
 fn playlists_spec<'a>(library: &'a Library, menus: &'a Menus) -> didl::ContainerSpec<'a> {

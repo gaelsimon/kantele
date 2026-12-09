@@ -9,6 +9,7 @@ use crate::index::credits::{self, Credit};
 use crate::index::derive::{albums_from, artists_from};
 use crate::index::fold;
 use crate::index::identity::{self, FileFacts, Minter, Placement, Release, Rule};
+use crate::index::pictures::Pictures;
 use crate::index::playlist::{self, Playlist};
 use crate::index::refusals::{Cause, Refusals};
 use crate::index::roots::Roots;
@@ -206,6 +207,7 @@ pub struct Library {
     artists_by_id: HashMap<ObjectId, usize>,
     playlists_by_id: HashMap<ObjectId, usize>,
     claims: identity::Claims,
+    pictures: Pictures,
 }
 
 impl Library {
@@ -214,7 +216,9 @@ impl Library {
     }
 
     pub fn scan_with(root: &Path, options: &ScanOptions) -> std::io::Result<Self> {
-        Ok(Self::scan_using(root, options, &Cache::default())?.library)
+        Ok(Self::scan_using(root, options, &Cache::default())?
+            .library
+            .picturing_artists(options.artist_pictures.as_deref(), &Pictures::default()))
     }
 
     pub fn scan_using(
@@ -483,7 +487,38 @@ impl Library {
         if let Some(track) = self.get(id) {
             return track.artwork.as_ref();
         }
-        self.album(id).and_then(|album| album.artwork.as_ref())
+        if let Some(album) = self.album(id) {
+            return album.artwork.as_ref();
+        }
+        self.pictures.artwork(id)
+    }
+
+    /// The same library holding the pictures a folder has of its artists. No row remembers
+    /// them, so the folder is listed here, and a picture `held` describes is not opened again.
+    pub fn picturing_artists(mut self, folder: Option<&Path>, held: &Pictures) -> Self {
+        let Some(folder) = folder else {
+            return self;
+        };
+        match Pictures::read_keeping(folder, held) {
+            Ok((pictures, opened)) => {
+                tracing::info!(pictures = pictures.len(), opened, "artist pictures read");
+                self.pictures = pictures;
+            }
+            Err(error) => tracing::warn!(
+                folder = %folder.display(), %error,
+                "the artist pictures folder could not be read: no artist has a picture"
+            ),
+        }
+        self
+    }
+
+    /// The picture a folder holds under this name, and what it is served as.
+    pub fn artist_picture(&self, name: &str) -> Option<(&ObjectId, &Artwork)> {
+        self.pictures.of(name)
+    }
+
+    pub fn pictures(&self) -> &Pictures {
+        &self.pictures
     }
 
     pub fn album_tracks(&self, album: &Album) -> impl Iterator<Item = &Track> {

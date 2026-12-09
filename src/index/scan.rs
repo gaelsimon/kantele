@@ -289,6 +289,8 @@ pub struct ScanOptions {
     pub sweep: Option<std::time::Duration>,
     pub exclude: Exclusions,
     pub cover_art: artwork::Prefer,
+    /// A folder of images named after artists.
+    pub artist_pictures: Option<PathBuf>,
 }
 
 impl Default for ScanOptions {
@@ -298,6 +300,7 @@ impl Default for ScanOptions {
             sweep: Some(std::time::Duration::from_secs(15 * 60)),
             exclude: Exclusions::default(),
             cover_art: artwork::Prefer::default(),
+            artist_pictures: None,
         }
     }
 }
