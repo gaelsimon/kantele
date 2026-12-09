@@ -73,6 +73,13 @@ impl Axes {
         self.axis(facet)?.by_digest.get(digest).copied()
     }
 
+    /// The spelling a listing shows for the value one digest names on one axis.
+    pub(super) fn display(&self, facet: Facet, digest: &str) -> Option<&str> {
+        let axis = self.axis(facet)?;
+        let at = *axis.by_digest.get(digest)? as usize;
+        Some(&axis.values.get(at)?.display)
+    }
+
     /// Whether a track carries a value on an axis.
     pub(super) fn carries(&self, facet: Facet, track: usize, id: u32) -> bool {
         self.axis(facet)

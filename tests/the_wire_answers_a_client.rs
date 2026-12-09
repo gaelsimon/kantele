@@ -1418,6 +1418,63 @@ async fn every_container_counts_the_children_it_renders() {
     assert_eq!(shapes, [true; 3], "a shape the walk never reached");
 }
 
+/// The class an answer gives one object.
+fn class_in(answer: &str, id: &str) -> String {
+    let didl = didl_in(answer);
+    let (_, after) = didl
+        .split_once(&format!("id=\"{id}\""))
+        .expect("the object is in the answer");
+    let (_, rest) = after.split_once("<upnp:class>").expect("a class");
+    rest[..rest.find('<').expect("a closing tag")].to_owned()
+}
+
+#[tokio::test]
+async fn every_menu_entry_describes_itself_the_way_its_parent_lists_it() {
+    let server = serving_every_shape();
+    // A value chosen at the first screen, one chosen after another, a letter and what a value offers.
+    let mut shapes = [false; 4];
+    let mut seen = std::collections::HashSet::new();
+    let mut waiting = vec!["0".to_owned()];
+
+    while let Some(id) = waiting.pop() {
+        for (child, _) in children_of(&server, &id).await {
+            if !child.starts_with("f-") || !seen.insert(child.clone()) {
+                continue;
+            }
+            let described =
+                body_of(ask(&server, browse(&child, "BrowseMetadata", 0, 0)).await).await;
+            let parent = parent_in(&described, &child);
+            let listed =
+                body_of(ask(&server, browse(&parent, "BrowseDirectChildren", 0, 0)).await).await;
+            let title_of = |answer: &str| {
+                listing(answer)
+                    .into_iter()
+                    .find(|(at, _)| *at == child)
+                    .map(|(_, title)| title)
+            };
+            assert_eq!(
+                title_of(&described),
+                title_of(&listed),
+                "{child} names {parent} as its parent, which lists it otherwise or not at all"
+            );
+            assert_eq!(
+                class_in(&described, &child),
+                class_in(&listed, &child),
+                "{child} is one class alone and another in {parent}"
+            );
+            assert_eq!(parent_in(&listed, &child), parent, "{child}");
+            let choices = child.matches('-').count();
+            let value = child.rsplit('-').next().is_some_and(|last| last.len() > 2);
+            shapes[0] |= value && choices == 1;
+            shapes[1] |= value && choices == 2;
+            shapes[2] |= child.contains("-l") && !value;
+            shapes[3] |= !value && choices == 2 && !child.contains("-l");
+            waiting.push(child);
+        }
+    }
+    assert_eq!(shapes, [true; 4], "a shape the walk never reached");
+}
+
 /// The `childCount` a listing gives a container, where it gives one.
 fn child_count_in(didl: &str, id: &str) -> Option<usize> {
     let (_, after) = didl.split_once(&format!("id=\"{id}\""))?;

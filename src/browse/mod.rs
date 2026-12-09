@@ -555,6 +555,49 @@ impl Position {
             shown: None,
         }
     }
+
+    /// The choice this position is the value of, where it is one and nothing else.
+    pub fn value(&self) -> Option<&(Facet, String)> {
+        let plain = self.listing.is_none() && self.grouped.is_none() && self.shown.is_none();
+        self.chosen.last().filter(|_| plain)
+    }
+
+    /// The listing that shows this position, nothing meaning the first screen. Of the two routes
+    /// to a value chosen after another, the one that made its last choice last.
+    pub fn listed_in(&self) -> Option<Self> {
+        let choices = || Self {
+            chosen: self.chosen.clone(),
+            ..Self::default()
+        };
+        if self.shown.is_some() {
+            return Some(choices());
+        }
+        match self.grouped {
+            Some(Grouped::Letter(_)) => return Some(self.at_index()),
+            Some(Grouped::Index) => {
+                return Some(Self {
+                    grouped: None,
+                    ..self.clone()
+                });
+            }
+            None => {}
+        }
+        if self.listing.is_some() {
+            return (!self.chosen.is_empty()).then(choices);
+        }
+        let (facet, _) = self.chosen.last()?;
+        Some(Self {
+            chosen: self.chosen[..self.chosen.len() - 1].to_vec(),
+            listing: Some(*facet),
+            ..Self::default()
+        })
+    }
+}
+
+/// What a listing calls the value a position is, where it is one the library still holds.
+pub fn value_title<'a>(view: &'a View, position: &Position) -> Option<&'a str> {
+    let (facet, digest) = position.value()?;
+    view.axes().display(*facet, digest)
 }
 
 /// Hex characters of the digest carried in an identifier.
