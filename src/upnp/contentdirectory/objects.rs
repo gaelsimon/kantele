@@ -446,14 +446,23 @@ pub(super) fn metadata<'a>(
                 (Some(browse::Grouped::Letter(letter)), _) => browse::group_display(letter),
                 (Some(browse::Grouped::Index), _) => browse::INDEX_TITLE.to_owned(),
                 (None, Some(facet)) => facet.title().to_owned(),
-                (None, None) => library.name().to_owned(),
+                (None, None) => browse::value_title(view, &position)
+                    .unwrap_or_else(|| library.name())
+                    .to_owned(),
             };
-            menu(didl::ContainerSpec::menu(
-                here,
-                menus.root.clone(),
-                title,
-                children,
-            ))
+            // The listing that shows this position decides its parent and its class, as it does
+            // its title.
+            let parent = match position.listed_in() {
+                Some(listed_in) => position_object(&listed_in)?,
+                None => menus.root.clone(),
+            };
+            let class = position
+                .value()
+                .map_or(didl::MENU, |(facet, _)| facet.class());
+            menu(didl::ContainerSpec {
+                class,
+                ..didl::ContainerSpec::menu(here, parent, title, children)
+            })
         }
         Named::Part(id) => Some(parts::metadata(&parts::find(library, &id)?)),
         Named::Minted(object) => {
