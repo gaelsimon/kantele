@@ -2,9 +2,12 @@
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::index::artwork::{self, Artwork};
+use serde::{Deserialize, Serialize};
+
+use crate::index::artwork::{self, Artwork, Source};
 use crate::index::{fold, identity};
 use crate::object::ObjectId;
 
@@ -12,13 +15,32 @@ use crate::object::ObjectId;
 const NOT_IN_A_FILE_NAME: [char; 7] = [':', '?', '*', '"', '<', '>', '|'];
 
 /// One image as a listing says it: name, size, when it changed.
-type Entry = (String, u64, Option<std::time::SystemTime>);
+type Entry = (String, u64, Option<SystemTime>);
 
 /// The images of a folder as a listing says them.
 pub type Listed = Vec<Entry>;
 
+/// What a store keeps of a folder between two runs.
+#[derive(Serialize, Deserialize)]
+struct Written {
+    folder: PathBuf,
+    images: Vec<Image>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Image {
+    name: String,
+    size: u64,
+    /// Nanoseconds from 1970, before it where negative.
+    changed: Option<i64>,
+    /// The type and the size of the picture, where the file gave one to its artist.
+    held: Option<(String, Option<(u32, u32)>)>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pictures {
+    /// None until a folder was read.
+    folder: Option<PathBuf>,
     listed: Listed,
     held: Vec<(ObjectId, Artwork)>,
     by_name: HashMap<String, usize>,
@@ -50,15 +72,18 @@ impl Pictures {
     /// and how many that was.
     pub fn read_keeping(folder: &Path, held: &Self) -> std::io::Result<(Self, usize)> {
         let listed = Self::listing(folder)?;
-        let mut pictures = Self::default();
+        let mut pictures = Self {
+            folder: Some(folder.to_owned()),
+            ..Self::default()
+        };
         let mut opened = 0;
         // In name order: of two pictures of one artist, the same one wins on every box.
         for entry in &listed {
             let path = folder.join(&entry.0);
-            let Some(key) = path.file_stem().and_then(OsStr::to_str).map(key) else {
+            let Some(key) = key_of(&entry.0) else {
                 continue;
             };
-            if key.is_empty() || pictures.by_name.contains_key(&key) {
+            if pictures.by_name.contains_key(&key) {
                 continue;
             }
             let artwork = match held.kept(&key, &path, entry) {
@@ -71,13 +96,70 @@ impl Pictures {
                     described
                 }
             };
-            let id = identity::picture(&key);
-            pictures.by_id.insert(id.clone(), pictures.held.len());
-            pictures.by_name.insert(key, pictures.held.len());
-            pictures.held.push((id, artwork));
+            pictures.hold(key, artwork);
         }
         pictures.listed = listed;
         Ok((pictures, opened))
+    }
+
+    fn hold(&mut self, key: String, artwork: Artwork) {
+        let id = identity::picture(&key);
+        self.by_id.insert(id.clone(), self.held.len());
+        self.by_name.insert(key, self.held.len());
+        self.held.push((id, artwork));
+    }
+
+    /// What a store keeps of these, where a folder was read.
+    pub fn written(&self) -> Option<String> {
+        let images = self
+            .listed
+            .iter()
+            .map(|(name, size, changed)| Image {
+                name: name.clone(),
+                size: *size,
+                changed: changed.and_then(nanoseconds),
+                held: self.held_from(name),
+            })
+            .collect();
+        let written = Written {
+            folder: self.folder.clone()?,
+            images,
+        };
+        serde_json::to_string(&written).ok()
+    }
+
+    fn held_from(&self, name: &str) -> Option<(String, Option<(u32, u32)>)> {
+        let (_, artwork) = &self.held[*self.by_name.get(&key_of(name)?)?];
+        (artwork.source.path().file_name() == Some(OsStr::new(name)))
+            .then(|| (artwork.mime.to_owned(), artwork.dimensions))
+    }
+
+    /// What `written` gave, as it was read then. Text that does not read back is nothing held.
+    pub fn read_back(written: &str) -> Self {
+        let Ok(Written { folder, images }) = serde_json::from_str(written) else {
+            return Self::default();
+        };
+        let mut pictures = Self::default();
+        for image in images {
+            let held = image.held.as_ref().and_then(|(mime, dimensions)| {
+                Some(Artwork {
+                    source: Source::File(folder.join(&image.name)),
+                    mime: artwork::image_mime_named(mime)?,
+                    dimensions: *dimensions,
+                })
+            });
+            if let (Some(artwork), Some(key)) = (held, key_of(&image.name))
+                && !pictures.by_name.contains_key(&key)
+            {
+                pictures.hold(key, artwork);
+            }
+            pictures
+                .listed
+                .push((image.name, image.size, image.changed.map(moment)));
+        }
+        pictures.listed.sort();
+        pictures.folder = Some(folder);
+        pictures
     }
 
     /// What is held of one file, where the folder lists it as it did when that was read.
@@ -120,10 +202,31 @@ fn key(name: &str) -> String {
         .to_owned()
 }
 
+fn key_of(file_name: &str) -> Option<String> {
+    let stem = Path::new(file_name).file_stem()?.to_str()?;
+    Some(key(stem)).filter(|key| !key.is_empty())
+}
+
+fn nanoseconds(moment: SystemTime) -> Option<i64> {
+    match moment.duration_since(UNIX_EPOCH) {
+        Ok(after) => i64::try_from(after.as_nanos()).ok(),
+        Err(before) => i64::try_from(before.duration().as_nanos())
+            .ok()
+            .map(|gap: i64| -gap),
+    }
+}
+
+fn moment(nanoseconds: i64) -> SystemTime {
+    let gap = Duration::from_nanos(nanoseconds.unsigned_abs());
+    if nanoseconds < 0 {
+        UNIX_EPOCH - gap
+    } else {
+        UNIX_EPOCH + gap
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     const JPEG: [u8; 11] = [
@@ -325,6 +428,47 @@ mod tests {
         assert_eq!(opened, 1);
         let (_, artwork) = read.of("Sun Ra").expect("the picture");
         assert!(artwork.source.path().starts_with(&after.0));
+    }
+
+    #[test]
+    fn what_a_store_keeps_reads_back_as_the_folder_was_read() {
+        let folder = Folder::holding("written", &["Sun Ra.jpg", "Fela Kuti.png", "fela kuti.jpg"]);
+        std::fs::write(folder.0.join("Alice Coltrane.jpg"), b"not a picture").expect("written");
+        let read = folder.read();
+        let written = read.written().expect("a folder was read");
+        assert_eq!(Pictures::read_back(&written), read);
+    }
+
+    #[test]
+    fn pictures_read_back_from_a_store_are_not_opened_again() {
+        let folder = Folder::holding("read-back", &["Sun Ra.jpg", "Fela Kuti.jpg"]);
+        let written = folder.read().written().expect("a folder was read");
+        let (_, opened) =
+            Pictures::read_keeping(&folder.0, &Pictures::read_back(&written)).expect("read");
+        assert_eq!(opened, 0);
+    }
+
+    #[test]
+    fn a_picture_dated_before_1970_is_kept_like_any_other() {
+        let folder = Folder::holding("dated-early", &["Sun Ra.jpg"]);
+        std::fs::File::options()
+            .write(true)
+            .open(folder.0.join("Sun Ra.jpg"))
+            .and_then(|file| file.set_modified(UNIX_EPOCH - Duration::new(86_400, 500)))
+            .expect("dated");
+        let read = folder.read();
+        let written = read.written().expect("a folder was read");
+        assert_eq!(Pictures::read_back(&written), read);
+    }
+
+    #[test]
+    fn where_no_folder_was_read_a_store_has_nothing_to_keep() {
+        assert_eq!(Pictures::default().written(), None);
+    }
+
+    #[test]
+    fn text_that_does_not_read_back_holds_no_picture() {
+        assert_eq!(Pictures::read_back("{\"images\":3}"), Pictures::default());
     }
 
     #[test]
