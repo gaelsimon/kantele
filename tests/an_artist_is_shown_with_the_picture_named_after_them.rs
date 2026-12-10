@@ -293,3 +293,31 @@ fn a_start_from_what_the_store_remembers_shows_the_pictures_before_any_walk() {
 
     assert!(remembered.artist_picture("Sierra Maestra").is_some());
 }
+
+/// The file is swapped for no image at all under the same size and date: a start that opened it
+/// again would lose the picture.
+#[test]
+fn a_start_opens_no_picture_the_store_describes_as_the_folder_lists_it() {
+    let (music, pictures) = pictured("artist-picture-not-reopened");
+    let indexing = Indexing {
+        options: ScanOptions {
+            artist_pictures: Some(pictures.0.clone()),
+            ..ScanOptions::default()
+        },
+        ..Indexing::of(&music.0)
+    };
+    let mut store = Some(Store::in_memory().expect("a store"));
+    service::index(&indexing, &mut store, Pass::Whole).expect("a pass");
+    let picture = pictures.path("sierra maestra.jpg");
+    let before = std::fs::metadata(&picture).expect("the picture");
+    std::fs::write(&picture, vec![0; before.len() as usize]).expect("swapped");
+    std::fs::File::options()
+        .write(true)
+        .open(&picture)
+        .and_then(|file| file.set_modified(before.modified()?))
+        .expect("dated as before");
+
+    let remembered = service::remembered(&indexing, &mut store).expect("the store answers");
+
+    assert!(remembered.artist_picture("Sierra Maestra").is_some());
+}

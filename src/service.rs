@@ -317,6 +317,7 @@ pub fn remembered(indexing: &Indexing, store: &mut Option<Store>) -> Option<Libr
     if let Some(store) = store.as_mut() {
         store.hold(cache);
     }
+    let pictures = pictures_written_down(indexing, store);
     let mut library = Library::build_holding(
         content_dir.name(),
         &files,
@@ -324,10 +325,8 @@ pub fn remembered(indexing: &Indexing, store: &mut Option<Store>) -> Option<Libr
         &indexing.menus.ignored(),
         &held,
     )
-    .picturing_artists(
-        indexing.options.artist_pictures.as_deref(),
-        &Pictures::default(),
-    );
+    .picturing_artists(indexing.options.artist_pictures.as_deref(), &pictures);
+    write_pictures_down(store, library.pictures(), &pictures);
     library.keep_stored_refusals(refused);
     drop(files);
     if let Some(store) = store.as_mut()
@@ -529,14 +528,38 @@ fn indexing_pass(
         stored: persisted.stored,
         refusals: std::mem::take(&mut scan.refusals),
     };
+    let library = scan
+        .library
+        .picturing_artists(indexing.options.artist_pictures.as_deref(), held);
+    write_pictures_down(store, library.pictures(), held);
     Ok(Indexed {
         complete,
         changed: persisted.changed,
-        library: scan
-            .library
-            .picturing_artists(indexing.options.artist_pictures.as_deref(), held),
+        library,
         pass: report,
     })
+}
+
+/// What the store holds of the artist pictures folder, so a start opens only what moved there.
+fn pictures_written_down(indexing: &Indexing, store: &Option<Store>) -> Pictures {
+    let written = match (&indexing.options.artist_pictures, store) {
+        (Some(_), Some(store)) => store.artist_pictures().ok().flatten(),
+        _ => None,
+    };
+    written.map_or_else(Pictures::default, |written| Pictures::read_back(&written))
+}
+
+/// Only what differs from `held` is written: a pass that found the folder as it was writes nothing.
+fn write_pictures_down(store: &mut Option<Store>, read: &Pictures, held: &Pictures) {
+    if read == held {
+        return;
+    }
+    let (Some(store), Some(written)) = (store.as_mut(), read.written()) else {
+        return;
+    };
+    if let Err(error) = store.remember_artist_pictures(&written) {
+        tracing::warn!(%error, "artist pictures not written down: the next start opens them all");
+    }
 }
 
 /// What one pass cost and what the store was worth on it.

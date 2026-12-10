@@ -1,4 +1,4 @@
-//! SQLite store for the tag cache, the dates added and the device identity.
+//! SQLite store for the tag cache, the dates added, the artist pictures and the device identity.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -158,6 +158,9 @@ impl Store {
                 "these rows were written by another reader: they are served while the files \
                  behind them are read again"
             );
+            // That reader described the artist pictures too.
+            self.connection
+                .execute("DELETE FROM meta WHERE key = 'artist_pictures'", [])?;
         }
         self.set_meta("reader_version", &now)
     }
@@ -261,6 +264,15 @@ impl Store {
 
     pub fn remember_update_id(&mut self, id: u32) -> Result<()> {
         self.set_meta("system_update_id", &id.to_string())
+    }
+
+    /// What the last reading of the artist pictures folder found, as `Pictures::written` put it.
+    pub fn artist_pictures(&self) -> Result<Option<String>> {
+        self.meta("artist_pictures")
+    }
+
+    pub fn remember_artist_pictures(&mut self, written: &str) -> Result<()> {
+        self.set_meta("artist_pictures", written)
     }
 
     pub fn resumed_boot_id(&self) -> Result<Option<u32>> {
@@ -1428,6 +1440,21 @@ mod tests {
             (0, 1, 1)
         );
         assert_eq!(dates(&again), vec![Some(1_000)]);
+    }
+
+    #[test]
+    fn the_artist_pictures_another_reader_described_are_not_kept() {
+        let mut store = Store::in_memory().expect("a store");
+        store
+            .remember_artist_pictures("as a reader described them")
+            .expect("written");
+        store
+            .set_meta("reader_version", "0")
+            .expect("an older reader");
+
+        store.note_reader().expect("the reader is noted");
+
+        assert_eq!(store.artist_pictures().expect("the store answers"), None);
     }
 
     #[test]

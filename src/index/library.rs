@@ -493,8 +493,8 @@ impl Library {
         self.pictures.artwork(id)
     }
 
-    /// The same library holding the pictures a folder has of its artists. No row remembers
-    /// them, so the folder is listed here, and a picture `held` describes is not opened again.
+    /// The same library holding the pictures a folder has of its artists. The folder is listed
+    /// here, and a picture `held` describes is not opened again.
     pub fn picturing_artists(mut self, folder: Option<&Path>, held: &Pictures) -> Self {
         let Some(folder) = folder else {
             return self;
