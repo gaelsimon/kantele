@@ -79,6 +79,14 @@ pub struct Artwork {
 }
 
 impl Artwork {
+    /// The image file shown, or nothing where the picture is held in a music file.
+    pub fn file(&self) -> Option<&Path> {
+        match &self.source {
+            Source::File(path) => Some(path),
+            Source::Embedded { .. } => None,
+        }
+    }
+
     pub fn dlna_profile(&self) -> Option<&'static str> {
         let (width, height) = self.dimensions?;
         let fits = |box_width, box_height| width <= box_width && height <= box_height;

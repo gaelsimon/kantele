@@ -796,6 +796,7 @@ mod tests {
             channels: None,
             bitrate_bps: None,
             artwork: None,
+            cover_from: None,
             recording_mbid: None,
             date_added: None,
             disc_from_title: false,

@@ -48,6 +48,7 @@ fn track(n: u32, title: &str, millis: u64, size: u64) -> Track {
         channels: Some(2),
         bitrate_bps: Some(1_411_000),
         artwork: None,
+        cover_from: None,
         recording_mbid: None,
         date_added: None,
         disc_from_title: false,
