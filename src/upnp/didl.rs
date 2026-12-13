@@ -244,7 +244,7 @@ fn write_item(writer: &mut Writer<Cursor<Vec<u8>>>, track: &Track, parent: &Obje
         text_element(writer, "upnp:originalTrackNumber", &number.to_string());
     }
     if let Some(art) = &track.artwork {
-        write_album_art(writer, &track.id, art, to.base_url);
+        write_album_art(writer, track.art_id(), art, to.base_url);
     }
 
     write_res(writer, track, to);
@@ -470,6 +470,7 @@ mod tests {
             channels: Some(2),
             bitrate_bps: Some(1_411_000),
             artwork: None,
+            cover_from: None,
             recording_mbid: None,
             date_added: None,
             disc_from_title: false,
@@ -674,6 +675,28 @@ mod tests {
         ] {
             assert!(xml.contains(expected), "missing {expected} in:\n{xml}");
         }
+    }
+
+    #[test]
+    fn a_cover_is_addressed_by_the_track_the_library_says_shows_it_first() {
+        let mut shown = track();
+        shown.artwork = Some(Artwork {
+            source: crate::index::Source::File(PathBuf::from("/music/cover.jpg")),
+            mime: "image/jpeg",
+            dimensions: None,
+        });
+        let alone = items(&[shown.clone()], &ObjectId::root(), To::plain("http://h"));
+        assert!(
+            alone.contains("<upnp:albumArtURI>http://h/art/t0123456789abcdef</upnp:albumArtURI>"),
+            "{alone}"
+        );
+
+        shown.cover_from = Some(ObjectId::new("t0000000000000001").unwrap());
+        let beside = items(&[shown], &ObjectId::root(), To::plain("http://h"));
+        assert!(
+            beside.contains("<upnp:albumArtURI>http://h/art/t0000000000000001</upnp:albumArtURI>"),
+            "{beside}"
+        );
     }
 
     #[test]
