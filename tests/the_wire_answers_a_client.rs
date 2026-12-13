@@ -553,6 +553,80 @@ async fn artwork_is_served_from_the_same_port_as_the_audio() {
     );
 }
 
+/// The cover address of each entry of a listing that carries one, in the order listed.
+fn covers_in(answer: &str) -> Vec<String> {
+    let didl = didl_in(answer);
+    let mut before: Vec<&str> = didl.split("</upnp:albumArtURI>").collect();
+    before.pop();
+    before
+        .iter()
+        .filter_map(|text| text.rsplit_once('>'))
+        .map(|(_, address)| address.to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn tracks_sharing_a_folder_image_are_given_one_address_for_it() {
+    let tree = library_tree("wire-artwork-shared");
+    let server = serving(&tree);
+    let answer = body_of(ask(&server, browse("music", "BrowseDirectChildren", 0, 2)).await).await;
+    let covers = covers_in(&answer);
+    assert_eq!(covers.len(), 2, "{answer}");
+    assert_eq!(
+        covers[0], covers[1],
+        "a control point that keys a picture by its address draws it again at every track"
+    );
+
+    let path = covers[0]
+        .strip_prefix("http://192.0.2.1:8200")
+        .expect("an address on this server");
+    let response = ask(&server, get(path)).await;
+    assert_eq!(response.status(), StatusCode::OK, "{path}");
+    assert_eq!(
+        response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("image/jpeg")
+    );
+}
+
+#[tokio::test]
+async fn a_cover_address_given_before_its_folder_was_renamed_is_still_served() {
+    let tree = Tree::new("wire-artwork-renamed");
+    let folder = tree.path("Sierra Maestra");
+    std::fs::create_dir_all(&folder).expect("creating the album folder");
+    for number in ["1", "2"] {
+        let tags = [
+            ("ALBUM", "Dundunbanza"),
+            ("ARTIST", "Sierra Maestra"),
+            ("TITLE", number),
+            ("TRACKNUMBER", number),
+        ];
+        std::fs::write(
+            folder.join(format!("0{number}.flac")),
+            fixtures::flac(&tags, false),
+        )
+        .expect("writing a flac");
+    }
+    std::fs::write(folder.join("cover.jpg"), fixtures::jpeg()).expect("writing a cover");
+
+    let before = serving(&tree);
+    let answer = body_of(ask(&before, browse("music", "BrowseDirectChildren", 0, 2)).await).await;
+    let given = covers_in(&answer);
+    let path = given[1]
+        .strip_prefix("http://192.0.2.1:8200")
+        .expect("an address on this server");
+
+    std::fs::rename(&folder, tree.path("Dundunbanza (1994)")).expect("renaming the folder");
+    let after = serving(&tree);
+    assert_eq!(
+        ask(&after, get(path)).await.status(),
+        StatusCode::OK,
+        "a queue a control point saved still plays, and keeps its cover: {path}"
+    );
+}
+
 #[tokio::test]
 async fn a_cover_a_renderer_already_holds_is_not_read_again() {
     let tree = library_tree("wire-artwork-fresh");
