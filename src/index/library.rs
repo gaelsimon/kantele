@@ -64,6 +64,37 @@ fn mint_tracks(files: &[Scanned], grouping: &identity::Grouping) -> Vec<Track> {
         .collect()
 }
 
+/// A control point keys a picture by its address, so the tracks showing one image file give one:
+/// their album's where all of it shows that file, else the first such track's.
+fn share_covers(tracks: &mut [Track], albums: &[Album]) {
+    for album in albums {
+        let Some(image) = album.artwork.as_ref().and_then(Artwork::file) else {
+            continue;
+        };
+        let whole = album
+            .tracks
+            .iter()
+            .all(|at| tracks[*at].artwork.as_ref().and_then(Artwork::file) == Some(image));
+        if whole {
+            for at in &album.tracks {
+                tracks[*at].cover_from = Some(album.id.clone());
+            }
+        }
+    }
+    let mut first: HashMap<PathBuf, ObjectId> = HashMap::new();
+    for track in tracks.iter_mut().filter(|track| track.cover_from.is_none()) {
+        let Some(image) = track.artwork.as_ref().and_then(Artwork::file) else {
+            continue;
+        };
+        match first.get(image) {
+            Some(shown) => track.cover_from = Some(shown.clone()),
+            None => {
+                first.insert(image.to_owned(), track.id.clone());
+            }
+        }
+    }
+}
+
 /// The folder a relative path sits in, empty at the content root.
 fn holding(relative: &str) -> &str {
     relative.rfind('/').map_or("", |cut| &relative[..cut])
@@ -132,8 +163,17 @@ pub struct Track {
     pub bitrate_bps: Option<u32>,
     pub artwork: Option<Artwork>,
     pub recording_mbid: Option<String>,
+    /// The album or the other track whose address this cover is given under.
+    pub cover_from: Option<ObjectId>,
     /// Filled in from the store.
     pub date_added: Option<i64>,
+}
+
+impl Track {
+    /// What `/art/` serves this track's cover under.
+    pub fn art_id(&self) -> &ObjectId {
+        self.cover_from.as_ref().unwrap_or(&self.id)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -318,8 +358,9 @@ impl Library {
         held: &identity::Claims,
     ) -> Self {
         let grouping = group(files, held);
-        let tracks = mint_tracks(files, &grouping);
+        let mut tracks = mint_tracks(files, &grouping);
         let albums = albums_from(&grouping.releases, &tracks, ignored);
+        share_covers(&mut tracks, &albums);
         let artists = artists_from(&albums, &tracks, files, ignored);
         let (playlists, aliases, mut refusals) = playlist::resolve_all(playlists, &tracks);
         refusals.absorb(refused_by_derivation(files, &tracks, &albums));
@@ -350,8 +391,10 @@ impl Library {
     }
 
     pub fn from_tracks(tracks: impl IntoIterator<Item = Track>) -> Self {
+        let mut tracks: Vec<Track> = tracks.into_iter().collect();
+        share_covers(&mut tracks, &[]);
         let mut library = Self {
-            tracks: tracks.into_iter().collect(),
+            tracks,
             ..Self::default()
         };
         library.index_identifiers();
@@ -582,6 +625,7 @@ fn track_from(
         artwork: file.artwork.clone(),
         recording_mbid: identity::uuid(tags.musicbrainz_recording_id.as_deref()).map(str::to_owned),
         path: file.path.clone(),
+        cover_from: None,
         date_added: None,
     }
 }
@@ -607,6 +651,7 @@ pub fn library_name(root: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::index::artwork::Source;
     use crate::tags::AudioProperties;
 
     fn scanned(relative: &str, tags: FileTags) -> Scanned {
@@ -643,6 +688,111 @@ mod tests {
         FileTags {
             title: Some(title.to_owned()),
             ..FileTags::default()
+        }
+    }
+
+    fn on_album(file: Scanned, title: &str) -> Scanned {
+        let tags = FileTags {
+            album: Some("Dundunbanza".to_owned()),
+            title: Some(title.to_owned()),
+            ..file.tags.clone()
+        };
+        Scanned { tags, ..file }
+    }
+
+    fn showing(relative: &str, source: Source) -> Scanned {
+        Scanned {
+            artwork: Some(Artwork {
+                source,
+                mime: "image/jpeg",
+                dimensions: None,
+            }),
+            ..scanned(relative, untagged(relative))
+        }
+    }
+
+    fn image(relative: &str) -> Source {
+        Source::File(Path::new("/music").join(relative))
+    }
+
+    #[test]
+    fn the_tracks_showing_one_image_file_give_the_address_of_the_first_of_them() {
+        let library = Library::build(
+            "Music".to_owned(),
+            &[
+                showing("Reggae/01.mp3", image("Reggae/cover.jpg")),
+                showing("Soul/01.mp3", image("Soul/cover.jpg")),
+                showing("Reggae/02.mp3", image("Reggae/cover.jpg")),
+            ],
+        );
+        let tracks = library.tracks();
+        assert_eq!(tracks[0].art_id(), &tracks[0].id);
+        assert_eq!(tracks[2].art_id(), &tracks[0].id);
+        assert_eq!(
+            tracks[1].art_id(),
+            &tracks[1].id,
+            "the same file name in another folder is another image"
+        );
+        for track in tracks {
+            assert_eq!(library.artwork(track.art_id()), track.artwork.as_ref());
+        }
+    }
+
+    #[test]
+    fn an_album_showing_one_image_file_gives_its_own_address() {
+        let library = Library::build(
+            "Music".to_owned(),
+            &[
+                on_album(showing("Sierra/01.mp3", image("Sierra/cover.jpg")), "One"),
+                on_album(showing("Sierra/02.mp3", image("Sierra/cover.jpg")), "Two"),
+            ],
+        );
+        let album = &library.albums()[0];
+        for track in library.tracks() {
+            assert_eq!(track.art_id(), &album.id);
+            assert_eq!(library.artwork(track.art_id()), track.artwork.as_ref());
+        }
+    }
+
+    #[test]
+    fn an_album_showing_several_pictures_does_not_give_its_own_address() {
+        let held = Source::Embedded {
+            path: PathBuf::from("/music/Sierra/01.mp3"),
+            index: 0,
+        };
+        let library = Library::build(
+            "Music".to_owned(),
+            &[
+                on_album(showing("Sierra/01.mp3", held), "One"),
+                on_album(showing("Sierra/02.mp3", image("Sierra/cover.jpg")), "Two"),
+                on_album(showing("Sierra/03.mp3", image("Sierra/cover.jpg")), "Three"),
+            ],
+        );
+        let tracks = library.tracks();
+        assert_eq!(library.albums().len(), 1);
+        assert_eq!(tracks[0].art_id(), &tracks[0].id);
+        assert_eq!(tracks[1].art_id(), &tracks[1].id);
+        assert_eq!(tracks[2].art_id(), &tracks[1].id);
+        for track in tracks {
+            assert_eq!(library.artwork(track.art_id()), track.artwork.as_ref());
+        }
+    }
+
+    #[test]
+    fn a_picture_a_music_file_holds_is_served_under_its_own_track() {
+        let held = |relative: &str| Source::Embedded {
+            path: Path::new("/music").join(relative),
+            index: 0,
+        };
+        let library = Library::build(
+            "Music".to_owned(),
+            &[
+                showing("Reggae/01.mp3", held("Reggae/01.mp3")),
+                showing("Reggae/02.mp3", held("Reggae/02.mp3")),
+            ],
+        );
+        for track in library.tracks() {
+            assert_eq!(track.art_id(), &track.id, "two files may hold two pictures");
         }
     }
 
