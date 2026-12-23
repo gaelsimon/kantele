@@ -21,7 +21,9 @@ chown -R kantele:kantele "$config" "$state"
 
 install -m 644 "$here/kantele.service" "$unit"
 systemctl daemon-reload
-systemctl enable --now kantele
+systemctl enable kantele
+# An upgrade finds the old version running, which enable --now would leave in place.
+systemctl restart kantele
 
 echo "Kantele is running. Open http://localhost:8200/config and choose a music folder."
 echo "The log is /var/lib/kantele/kantele.log, also in journalctl -u kantele."

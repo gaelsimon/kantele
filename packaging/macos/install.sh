@@ -20,6 +20,12 @@ sed -e "s|__BIN__|$bin/kantele|g" \
     "$here/com.kantele.server.plist" > "$agents/$label.plist"
 
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+# bootout returns before the old server has stopped, and bootstrap fails until it has.
+waited=0
+while launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1 && [ "$waited" -lt 30 ]; do
+  sleep 1
+  waited=$((waited + 1))
+done
 launchctl bootstrap "gui/$(id -u)" "$agents/$label.plist"
 
 echo "Kantele is running. Open http://localhost:8200/config and choose a music folder."
