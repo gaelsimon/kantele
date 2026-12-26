@@ -6,7 +6,7 @@ retagging. This page says what carries over, what differs, and what Kantele does
 ## Trying it beside MinimServer
 
 Both can run on the same NAS, on the same music folder. Kantele never writes inside the music
-folder. Give it a different **Server name** so your player lists both, and compare menu by menu.
+folder. Give it a different **Server name** and restart it so your player lists both.
 
 ## Where things are on the first screen
 

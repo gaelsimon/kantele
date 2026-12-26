@@ -1,11 +1,8 @@
 # Players
 
-Kantele works with any UPnP/DLNA player or control app. Some players need a quirk handled, and
-Kantele holds those as device profiles; see [settings](settings.md#advanced-options).
-
-A player is often two things: the app you browse with (the *control point*) and the device that
-plays (the *renderer*). These are the pairs in daily use by the author. Each of them finds the
-server, browses it, searches it and plays from it.
+Kantele is a UPnP/DLNA server. You browse your music in an app and play it on a device such as an
+amplifier. I use these pairs. Each finds the server, browses it, searches it and plays
+from it.
 
 | App you browse with | Plays on |
 |---|---|
@@ -14,8 +11,22 @@ server, browses it, searches it and plays from it.
 | [Neos](https://github.com/gaelsimon/neos-audio) | Marantz Model 40n |
 | BubbleUPnP (Android) | the Android device itself |
 
-**Denon and Marantz with HEOS.** A profile is built in. HEOS opens on its own any first-screen
-entry with "folder" in its name, so for HEOS **Folders** is called **📁 Directories**.
+**Denon and Marantz with HEOS.** HEOS opens on its own any first-screen entry with "folder" in its
+name, so for HEOS **Folders** is called **📁 Directories**.
+
+## Other apps
+
+These were checked with Kantele running on Ubuntu Server.
+
+| App you browse with | The app runs on | Checked |
+|---|---|---|
+| Linn Kazoo | Windows | Browsing, playing, artist pictures |
+| Linn App | Android | Browsing, playing, artist pictures |
+| foobar2000 | Android | Browsing, playing, artist pictures |
+| flouplayer | Linux | Browsing, playing, artist pictures |
+| VLC | Android | Browsing, artist pictures |
+
+[Settings](settings.md#advanced-options) says how to add artist pictures.
 
 ## Report your player
 

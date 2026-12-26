@@ -45,9 +45,9 @@ Zero turns it off.
 ## Advanced options
 
 **Scan interval.** How often, in minutes, the server looks for music you added, changed or removed.
-Only the folders that changed are read. Zero turns it off, and new music then appears only when you
-press **Rescan all**. See [getting started](getting-started.md#new-music) for why a Synology relies
-on it.
+Zero turns off the timed check; where folder watching is available, changes can still appear
+automatically. **Rescan all** checks every folder on demand and opens only files that changed. See
+[getting started](getting-started.md#new-music) for more on watching and checks.
 
 **Files read at the same time.** How many files the server reads at once. On a NAS with spinning
 disks, more is slower, because the disk spends its time seeking.
@@ -103,9 +103,9 @@ The command line and the environment win over the file; `kantele --help` lists b
 
 ## The page has no password
 
-Anyone on your home network can open the page, as anyone on it can already play your music. The page
-refuses any request that changes a setting, starts a rescan or lists your disks when it comes from
-outside your local network. Do not forward the port to the internet anyway.
+Anyone on your home network can open the page and change settings. The page refuses any request
+that changes a setting, starts a rescan or lists your disks when it comes from outside your local
+network. Do not forward the port to the internet anyway.
 
 The same requests are refused when the page was opened under a name that ends in a real domain,
 such as `diskstation.fritz.box`, `name.synology.me` or a QuickConnect address, since any site could

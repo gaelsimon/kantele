@@ -33,9 +33,9 @@ of that.
 
 ## Albums
 
-**One folder is one album.** The tracks of a folder that share an album title are one album, even
-if their dates or artists differ from track to track. Two albums in one folder, with different album
-titles, stay two albums.
+**A folder can hold more than one album.** The tracks of a folder that share an album title are one
+album, even if their dates or artists differ from track to track. Two albums in one folder, with
+different album titles, stay two albums.
 
 **Two folders are one album only when something says so.** For example:
 
@@ -103,7 +103,7 @@ When several files disagree on how one name sorts, the spelling most of them use
 
 ## Dates
 
-Any date works: `1963`, `1963-04-12` or `12/04/1963`. The **Years** menu keeps the year.
+Dates can be written as `1963`, `1963-04-12` or `12/04/1963`. The **Years** menu keeps the year.
 
 ## Covers
 

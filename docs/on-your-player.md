@@ -39,8 +39,9 @@ Open **Genres**, then **Jazz**. If Jazz holds only a few albums, you see them. I
 are offered the other menus instead, **Artists**, **Years**, **Audio quality**, and so on, each narrowing
 Jazz further. Choose **Artists**, then **Miles Davis**, and you see his jazz albums.
 
-Those menus are headed by **All albums** and **All tracks**, every album and every track of Jazz
-as two lists, so the whole of a genre can be played or shuffled from there.
+Those menus are headed by **All albums** and **All tracks**, which list all the albums and tracks
+in Jazz. On HEOS, **Play All** from a tag menu such as a genre can queue tracks more than once.
+Play an album or a folder instead.
 
 A menu that would not narrow anything is left out. If every jazz track in your library is from the
 same year, **Years** is not offered inside Jazz.
@@ -73,7 +74,7 @@ symphony or the acts of an opera, show as one entry inside the album, which open
 
 The albums the newest files belong to, newest first. The date is when Kantele first saw the file,
 so retagging an album does not bring it back to the top. **Recently added** on the
-Settings page sets how far back it reaches.
+Settings page sets how many of the newest files it uses.
 
 ## Playlists
 

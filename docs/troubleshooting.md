@@ -8,8 +8,9 @@ wrong and something still is.
 
 Players find servers by a broadcast on the local network, and home networks sometimes block it.
 
-- **Is it running?** Open the page. If it does not load, the server is not running: on a Synology,
-  look in Package Center; elsewhere, read [the log](#the-log).
+- **Is it running?** Open the page. If it does not load, check the address and network connection.
+  On a Synology, also check in Package Center whether Kantele is running; elsewhere, read
+  [the log](#the-log).
 - **Are both on the same network?** A guest network, or a mesh or second access point in the wrong
   mode, keeps them apart. Wired and wireless on one router is fine.
 - **Does the router let the broadcast through?** A setting called *IGMP snooping* or *multicast
@@ -23,21 +24,14 @@ Players find servers by a broadcast on the local network, and home networks some
   permission to reach the local network, in **System Settings**, **Privacy & Security**,
   **Local Network**.
 
-To see which devices have talked to the server and how far each got, run this on the machine
-Kantele runs on (on a Synology, over SSH):
-
-    curl -s localhost:8200/api/status
-
-Each device is listed with a sentence such as *read the description and never came back* or
-*listening for changes, and not browsing yet*. A player listed there has found the server, and the
-problem is elsewhere.
-
 **A player that finds the server one minute and not the next** is usually losing the broadcast
 over Wi-Fi. Players that look again regularly get there; some look only when they start.
 
 **Two copies of Kantele that show as one.** If you copied Kantele's index folder to start a second
 copy, both copies carry the same identity and your player sees only one of them. Start the second
 copy with an empty index folder.
+
+If Kantele still does not appear, [the log](#the-log) shows how to check whether the player reached it.
 
 ## The menus are empty
 
@@ -51,6 +45,17 @@ copy with an empty index folder.
   *Link out of the music folder*. Kantele serves only the folders you chose; add the other place as
   a second music folder.
 
+## Synology watch limit
+
+If a Synology reaches its watch limit, the log gives a command with a number for your library.
+To keep the change after a restart, open DSM **Control Panel**, **Task Scheduler**, **Create**,
+**Triggered Task**, then **User-defined script**. Choose user `root` and event **Boot-up**, and
+enter:
+
+    sysctl -w fs.inotify.max_user_watches=<the number the log gives>
+
+Run the task once by hand, then restart Kantele in Package Center.
+
 ## An album is split in two, or listed under nobody
 
 This almost always comes from the tags, and the Library tab shows which. It separates **problems**,
@@ -63,19 +68,26 @@ Two are notes:
 | Identical album tags | Two folders carry the same album tags, so they are kept as two albums |
 | Identical track tags | The same, for two tracks |
 
-The rest are problems:
+Other messages you might see:
 
 | The page says | What it means |
 |---|---|
 | Unreadable file | The file's tags would not read: the file is damaged, or in a format Kantele does not read |
 | Unreadable folder | Kantele is not allowed to open the folder, usually |
 | Not in the saved index | Kantele will read this file again at the next check |
+
+[Tagging your music](tagging.md) says how albums, discs and artists are formed.
+
+## Playlist problems
+
+The Library tab may show these messages:
+
+| The page says | What it means |
+|---|---|
 | Unreadable playlist | The playlist file itself would not read |
 | Broken playlist link | A playlist names a file that is not there, usually one moved or renamed since |
 | Repeated playlist link | A playlist names the same track twice |
 | Empty playlist | None of the playlist's files are there, so the playlist is not shown |
-
-[Tagging your music](tagging.md) says how albums, discs and artists are formed.
 
 ## Finding what to fix
 
@@ -114,7 +126,8 @@ different track totals, or no total at all.
 
 ## A track will not play, or will not seek
 
-- **It will not play at all.** Check that it is not listed as **Unreadable file**.
+- **It will not play at all.** Check whether it is listed as **Unreadable file** on the Library
+  page. If it is not, your player may not support its format; Kantele sends files as they are.
 - **It plays but will not seek.** Seeking is up to the player as much as the server, and some
   players cannot seek on any media server. If yours seeks on another server and not on Kantele,
   [report it](players.md#report-your-player).
@@ -140,6 +153,15 @@ answered.
 The end of the log is also on the Settings page. Each request from a player is in it, with the name
 the player gave, so it shows what the player asked for and what it got. A request a device repeats
 the same way is written once, and `/api/status` counts the repeats. Anything refused says why.
+
+To see which devices have talked to the server and how far each got, run this on the machine
+Kantele runs on (on a Synology, over SSH):
+
+    curl -s localhost:8200/api/status
+
+Each device is listed with a sentence such as *read the description and never came back* or
+*listening for changes, and not browsing yet*. A player listed there has found the server, and the
+problem is elsewhere.
 
 ## Still stuck
 
