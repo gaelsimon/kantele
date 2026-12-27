@@ -123,3 +123,35 @@ fn the_genre_byte_an_encoder_leaves_at_blues_or_other_names_no_genre() {
         "Blues written out is Blues"
     );
 }
+
+#[test]
+fn rock_and_roll_by_its_number_is_spelled_as_when_written() {
+    let tree = Tree::new("mp3-genre-78");
+    let files = [
+        (
+            "trailer.mp3",
+            vec![],
+            Some(id3v1("All Shook Up", "Elvis Presley", "", 78)),
+        ),
+        (
+            "number.mp3",
+            vec![id3v2(3, 0, &[id3v2_text(3, b"TCON", "(78)")])],
+            None,
+        ),
+        (
+            "written.mp3",
+            vec![id3v2(3, 0, &[id3v2_text(3, b"TCON", "Rock & Roll")])],
+            None,
+        ),
+        (
+            "both.mp3",
+            vec![id3v2(4, 0, &[id3v2_text(4, b"TCON", "78\0Rock & Roll")])],
+            None,
+        ),
+    ];
+    for (name, tags, trailer) in files {
+        std::fs::write(tree.path(name), mp3(&tags, trailer)).expect("writing it");
+        let (read, _) = tags::read(&tree.path(name)).expect("an mp3 parses");
+        assert_eq!(read.genres, ["Rock & Roll"], "{name}");
+    }
+}

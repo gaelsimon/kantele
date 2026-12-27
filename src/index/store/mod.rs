@@ -22,11 +22,11 @@ const SAMPLE: usize = 16;
 const SCHEMA_VERSION: &str = "2";
 /// Versioned apart so a parser change rereads no audio file.
 const PLAYLIST_VERSION: &str = "2";
-/// Bump when a reader learns a field an older row cannot carry. Stamped on every row it writes:
-/// rows from another reader are still served, so the library answers from the first second, and
-/// they miss in the cache, so the pass reads those files again and replaces them one by one.
-/// Emptying the tables instead costs a whole cold walk before anything is served at all.
-const READER_VERSION: i64 = 5;
+/// Bump when a reader learns a field an older row cannot carry, or reads one differently. Stamped
+/// on every row it writes: rows from another reader are still served, so the library answers from
+/// the first second, and they miss in the cache, so the pass reads those files again and replaces
+/// them one by one. Emptying the tables instead costs a whole cold walk before anything is served.
+const READER_VERSION: i64 = 6;
 
 /// `STRICT` so a wrong type is refused at write time.
 const SCHEMA: &str = "
