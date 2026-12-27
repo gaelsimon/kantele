@@ -102,7 +102,7 @@ jobs:
           sed -i 's|^SF:|SF:web/|' coverage/lcov.info
         working-directory: web
       - if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
 
   # The parsers that take hostile input build as fuzz targets; a target that no longer compiles
   # is caught here, and `cargo fuzz run <target>` is a local pass, not a CI one.
