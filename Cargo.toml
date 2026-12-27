@@ -14,7 +14,7 @@ hex = "0.4.3"
 if-addrs = "0.15.0"
 libc = "0.2.189"
 lofty = "0.25.1"
-mdns-sd = { version = "0.21.3", default-features = false }
+mdns-sd = { version = "0.23.1", default-features = false }
 mime = "0.3.17"
 notify = "8.2.0"
 notify-debouncer-full = "0.7.0"
