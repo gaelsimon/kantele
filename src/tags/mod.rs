@@ -479,9 +479,15 @@ fn tags_of(tagged: &lofty::file::TaggedFile) -> FileTags {
     }
 }
 
+/// How lofty names genre number 78, which taggers write `Rock & Roll`.
+const LOFTY_GENRE_78: &str = "Rock \u{2019}n\u{2019} Roll";
+
 /// ID3v1 gives the genre one byte, and an encoder nobody asked leaves it at 0, Blues, or 12, Other.
 fn genres_in(tag: &lofty::tag::Tag) -> Vec<String> {
-    let mut genres = once_each(tag.get_strings(ItemKey::Genre));
+    let mut genres = once_each(tag.get_strings(ItemKey::Genre).map(|genre| match genre {
+        LOFTY_GENRE_78 => "Rock & Roll",
+        other => other,
+    }));
     if tag.tag_type() == lofty::tag::TagType::Id3v1 {
         genres.retain(|genre| genre != "Blues" && genre != "Other");
     }
