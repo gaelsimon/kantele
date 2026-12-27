@@ -13,7 +13,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@testing-library/svelte": "^5.4.2",
     "@vitest/coverage-v8": "^4.1.11",
-    "jsdom": "^27.0.1",
+    "jsdom": "^31.3.0",
     "svelte": "^5.46.4",
     "svelte-check": "^4.7.6",
     "typescript": "^5.9.3",
